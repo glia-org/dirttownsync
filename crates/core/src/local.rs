@@ -57,6 +57,10 @@ pub struct LocalWorld {
     /// a hidden record, so the crew's copy is not placed here again.
     #[serde(default)]
     pub was_shared: bool,
+    /// The crew this world was last shared with and its version there when sharing stopped:
+    /// sharing it again with that crew continues that version.
+    #[serde(default)]
+    pub unshared_from: Option<(String, String)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -132,6 +136,10 @@ impl LocalState {
 
     pub fn save_claims<T: Serialize>(&self, claims: &T) -> std::io::Result<()> {
         write_json_atomic(&self.dir.join("claims.json"), claims)
+    }
+    /// The claim written by `save_claims`: crew, world, since, taken over from.
+    pub fn claims(&self) -> Option<(String, String, String, Option<String>)> {
+        read_json::<Option<(String, String, String, Option<String>)>>(&self.dir.join("claims.json")).flatten()
     }
 }
 
@@ -241,6 +249,7 @@ mod tests {
             gone_slots: vec![],
             removed: false,
             was_shared: false,
+            unshared_from: None,
         };
         s.save_worlds(std::slice::from_ref(&w)).unwrap();
         assert_eq!(s.worlds(), vec![w]);

@@ -121,6 +121,12 @@ impl Session {
                 self.last_loaded = Some(slot.clone());
                 self.in_main_menu = false;
             }
+            // A game started with "Neu" logs no `save: loaded`; its first write names its slot.
+            LogEvent::Wrote { slot, .. } if self.open_slot.is_none() => {
+                self.open_slot = Some(slot.clone());
+                self.last_loaded = Some(slot.clone());
+                self.in_main_menu = false;
+            }
             LogEvent::Wrote { .. } | LogEvent::PlayerJoined => {}
             LogEvent::Hosting => {
                 self.hosting = true;
@@ -245,6 +251,31 @@ mod tests {
         assert_eq!(parse_line("steam: creating a lobby"), None);
         assert_eq!(parse_line("save: 0 machine(s) removed, 1 built, 23 machine(s) in 25 numbers"), None);
         assert_eq!(parse_line("[11:20:05] main menu"), Some(LogEvent::MainMenu));
+    }
+
+    #[test]
+    fn a_new_game_from_the_main_menu_counts_as_open_from_its_first_save() {
+        // game 0.2.0's log of "Neu": no `save: loaded`, the first line naming the slot is its save
+        let mut s = Session::default();
+        for line in [
+            "main menu",
+            "main menu: 2 site row(s) read in 32.2 ms",
+            r"recipe: C:\Program Files (x86)\Steam\steamapps\common\Dirt Town/data/sites\flower_hill\flower_hill.toml lays a field as a [[feature]]; read as its [field] table",
+            r"save: wrote C:\Users\X\AppData\Roaming\Dirt Town\1/saves/flower_hill.2.save at tick 451, 14 machine(s), 0.61 MB of which 0.59 MB is ground",
+        ] {
+            if let Some(ev) = parse_line(line) {
+                s.apply(&ev);
+            }
+        }
+        assert!(!s.in_main_menu);
+        assert_eq!(s.open_slot.as_deref(), Some("flower_hill.2.save"));
+        assert_eq!(s.last_loaded.as_deref(), Some("flower_hill.2.save"));
+        // a loaded world's saves change nothing; leaving ends it as before
+        s.apply(&LogEvent::Wrote { slot: "other.save".into(), tick: 9 });
+        assert_eq!(s.open_slot.as_deref(), Some("flower_hill.2.save"));
+        s.apply(&LogEvent::Left);
+        s.apply(&LogEvent::MainMenu);
+        assert!(s.in_main_menu && s.open_slot.is_none());
     }
 
     #[test]

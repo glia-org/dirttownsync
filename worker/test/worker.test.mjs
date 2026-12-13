@@ -113,12 +113,28 @@ test("preview and join with the code; wrong code refused", async () => {
   assert.equal((await call("GET", "/v1/now", { key: keyB })).status, 200);
 });
 
-test("joining again gives a new key and stops the old one", async () => {
-  const r = await call("POST", "/v1/join", { body: { join_code: code, device: C, name: "Chris" } });
+test("joining again with the device's own key keeps that key", async () => {
+  const r = await call("POST", "/v1/join", { key: keyC, body: { join_code: code, device: C, name: "Chris" } });
   assert.equal(r.status, 200);
-  assert.equal((await call("GET", "/v1/now", { key: keyC })).status, 401);
-  keyC = r.json.key;
+  assert.equal(r.json.key, keyC);
+  assert.equal(r.json.manager, false);
   assert.equal((await call("GET", "/v1/now", { key: keyC })).status, 200);
+});
+
+test("the link does not let anyone take over another member's device ID", async () => {
+  // without a key, or with another member's key: refused, and the owner keeps key and role
+  for (const key of [undefined, keyB]) {
+    const r = await call("POST", "/v1/join", { key, body: { join_code: code, device: A, name: "Mallory" } });
+    assert.equal(r.status, 409);
+    assert.equal(r.json.error, "device_taken");
+    assert.equal(r.json.key, undefined);
+  }
+  assert.equal((await call("POST", "/v1/join", { body: { join_code: code, device: C, name: "Mallory" } })).status, 409);
+  assert.equal((await call("GET", "/v1/now", { key: keyA })).status, 200);
+  assert.equal((await call("GET", "/v1/now", { key: keyC })).status, 200);
+  const m = (await call("GET", "/v1/members", { key: keyA })).json.members;
+  assert.deepEqual(m.map((x) => [x.device, x.name, x.manager]).slice(0, 1), [[A, "Anna", true]]);
+  assert.equal(m.find((x) => x.device === C).name, "Chris");
 });
 
 test("members list", async () => {
@@ -281,4 +297,31 @@ test("remove: the member's key stops, files go; members may leave", async () => 
   assert.equal((await call("GET", "/v1/now", { key: keyD })).status, 401);
   const m = (await call("GET", "/v1/members", { key: keyA })).json.members.map((x) => x.device);
   assert.deepEqual(m, [A, B]);
+});
+
+test("a removed member can't come back with the link they had", async () => {
+  // A removed C in the test before, so A holds the current link; removing C again changes it
+  code = (await call("GET", "/v1/invite", { key: keyA })).json.join_code;
+  assert.ok(code);
+  const keyC2 = (await call("POST", "/v1/join", { body: { join_code: code, device: C, name: "Chris" } })).json.key;
+  assert.ok(keyC2);
+  assert.equal((await call("DELETE", `/v1/members/${C}`, { key: keyA })).status, 204);
+  const j = await call("POST", "/v1/join", { key: keyC2, body: { join_code: code, device: C, name: "Chris" } });
+  assert.equal(j.status, 410);
+  assert.equal(j.json.error, "link_renewed");
+  const fresh = (await call("GET", "/v1/invite", { key: keyA })).json.join_code;
+  assert.ok(fresh && fresh !== code);
+  assert.equal((await call("GET", "/v1/invite", { key: keyB })).json.join_code, null);
+  for (const k of [keyA, keyB]) assert.equal((await call("GET", "/v1/now", { key: k })).status, 200);
+  // with a new invite from a manager they can join again
+  assert.equal((await call("POST", "/v1/join", { body: { join_code: fresh, device: C, name: "Chris" } })).status, 200);
+  // leaving on one's own keeps the link
+  const keyC3 = (await call("POST", "/v1/join", { key: undefined, body: { join_code: fresh, device: "EEEEEEEEEEEEEEEEEEEEEEEEEE", name: "Eve" } })).json.key;
+  assert.equal((await call("DELETE", "/v1/members/EEEEEEEEEEEEEEEEEEEEEEEEEE", { key: keyC3 })).status, 204);
+  assert.equal((await call("GET", "/v1/invite", { key: keyA })).json.join_code, fresh);
+});
+
+test("health reports the Worker version", async () => {
+  const r = await call("GET", "/v1/health");
+  assert.equal(r.json.version, 2);
 });

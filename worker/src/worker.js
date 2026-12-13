@@ -9,7 +9,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 
-const WORKER_VERSION = 1; // keep in step with WORKER_VERSION in crates/store-cloudflare
+const WORKER_VERSION = 2; // keep in step with WORKER_VERSION in crates/store-cloudflare
 
 const MAX_FILE = 20 * 1024 * 1024; // 20 MB per file
 const MAX_JSON = 64 * 1024; // JSON files at most 64 KB
@@ -113,8 +113,7 @@ export class Crew extends DurableObject {
   // ------------------------------------------------------------ auth
 
   async auth(request) {
-    const h = request.headers.get("Authorization") || "";
-    const key = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+    const key = bearer(request);
     if (!key) throw new HttpError(401, "unknown_key");
     const hash = await sha256hex(key);
     // Compare against every device without stopping early (constant time per comparison).
@@ -184,20 +183,25 @@ export class Crew extends DurableObject {
     if (state !== "ok") throw new HttpError(403, "bad_code");
     const device = checkDevice(body.device);
     const name = checkName(body.name, 64);
+    const existing = this.sql.exec("SELECT manager, key_hash FROM devices WHERE device = ?", device).toArray();
+    if (existing.length) {
+      // A device ID is bound to its key: joining again under an existing ID needs that device's
+      // current key, and keeps it. Without it the link would let anyone take over a member.
+      const given = bearer(request);
+      if (!given || !ctEqual(existing[0].key_hash, await sha256hex(given))) throw new HttpError(409, "device_taken");
+      this.sql.exec("UPDATE devices SET name = ? WHERE device = ?", name, device);
+      return json(200, { key: given, crew_name: this.cfg("crew_name"), manager: !!existing[0].manager });
+    }
     const key = b64url(randomBytes(32));
     const hash = await sha256hex(key);
-    const existing = this.sql.exec("SELECT manager FROM devices WHERE device = ?", device).toArray();
-    const manager = existing.length ? !!existing[0].manager : false;
-    if (existing.length) {
-      // A device that joins again gets a new key; its old key stops working.
-      this.sql.exec("UPDATE devices SET name = ?, key_hash = ?, invite_box = NULL WHERE device = ?", name, hash, device);
-    } else {
+    this.ctx.storage.transactionSync(() => {
+      if (this.sql.exec("SELECT 1 FROM devices WHERE device = ?", device).toArray().length) throw new HttpError(409, "device_taken");
       this.sql.exec(
         "INSERT INTO devices (device, name, key_hash, manager, joined_at, invite_box) VALUES (?, ?, ?, 0, ?, NULL)",
         device, name, hash, now(),
       );
-    }
-    return json(200, { key, crew_name: this.cfg("crew_name"), manager });
+    });
+    return json(200, { key, crew_name: this.cfg("crew_name"), manager: false });
   }
 
   async preview(request) {
@@ -326,7 +330,7 @@ export class Crew extends DurableObject {
     return new Response(null, { status: 204 });
   }
 
-  removeMember(me, device) {
+  async removeMember(me, device) {
     if (!me.manager && device !== me.device) throw new HttpError(403, "not_manager");
     const rows = this.sql.exec("SELECT manager FROM devices WHERE device = ?", device).toArray();
     if (!rows.length) return new Response(null, { status: 204 });
@@ -338,6 +342,9 @@ export class Crew extends DurableObject {
         this.sql.exec("DELETE FROM meta WHERE path = ?", path);
       }
     });
+    // A removed member must not come straight back with the link they had: the manager who
+    // removed them gets a new one (as with POST /v1/invite). Leaving keeps the link.
+    if (device !== me.device) await this.issueInvite(me);
     return new Response(null, { status: 204 });
   }
 
@@ -362,11 +369,16 @@ export class Crew extends DurableObject {
 
   async renewInvite(me) {
     if (!me.manager) throw new HttpError(403, "not_manager");
+    return json(200, { join_code: await this.issueInvite(me) });
+  }
+
+  // A new join code; only `me` can read it back.
+  async issueInvite(me) {
     const code = await this.newJoinCode();
     const box = await seal(me.key, code);
     this.sql.exec("UPDATE devices SET invite_box = NULL");
     this.sql.exec("UPDATE devices SET invite_box = ? WHERE device = ?", box, me.device);
-    return json(200, { join_code: code });
+    return code;
   }
 }
 
@@ -392,6 +404,11 @@ async function readJson(request) {
     if (v && typeof v === "object") return v;
   } catch (_) {}
   throw new HttpError(400, "bad_json");
+}
+
+function bearer(request) {
+  const h = request.headers.get("Authorization") || "";
+  return h.startsWith("Bearer ") ? h.slice(7).trim() : "";
 }
 
 function checkDevice(d) {

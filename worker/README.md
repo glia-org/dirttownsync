@@ -44,6 +44,24 @@ two above by hand.
 6. `POST /v1/setup` with `X-Setup-Secret`: the creator's device key and the first join code.
    The app writes `crew.json`.
 
+## Updating a running crew Worker
+
+The creator's app keeps the API token in the system credential store (`<crew>:cloudflare-token`).
+Once per app start it asks the crew's `/v1/health`; when the version there is older than the
+embedded one it:
+
+1. `GET /accounts`, then `GET /accounts/{id}/workers/scripts` per account until one holds the
+   crew's script (`dts-crew-…`, the first label of the host). It never uploads into an account
+   without it.
+2. `PUT /accounts/{id}/workers/scripts/{script}` with the embedded module and metadata
+   `main_module`, `compatibility_date` and the `CREW` binding (class `Crew`). No `migrations`:
+   the class's migration `v1` is applied already, and the same class and binding keep the Durable
+   Object and its data. The one-time `SETUP_SECRET` is not carried over (setup is done).
+
+A failed step leaves the running Worker as it was; the app tries again an hour later. Other
+members' apps do nothing. A later change that needs a new Durable Object migration must send
+`{ old_tag: "v1", new_tag: "v2", … }` for crews already on `v1`.
+
 ## HTTP API
 
 Every request except `/v1/health`, `/v1/setup`, `/v1/join` and `/v1/preview` carries
@@ -54,7 +72,7 @@ Every request except `/v1/health`, `/v1/setup`, `/v1/join` and `/v1/preview` car
 | `GET /v1/health` | anyone | `{ app: "dirttown-crew", version }` |
 | `POST /v1/setup` `{ device, name, crew_name }` + `X-Setup-Secret` | creator, once | `201 { key, join_code }`; `403` wrong secret; `410` done |
 | `POST /v1/preview` `{ join_code }` | anyone with the code | `{ crew_name, members: [name], worlds }`; `403 bad_code`; `410 link_renewed` |
-| `POST /v1/join` `{ join_code, device, name }` | anyone with the code | `{ key, crew_name, manager }`; joining again replaces the key; `403`, `410` as above |
+| `POST /v1/join` `{ join_code, device, name }` | anyone with the code | `{ key, crew_name, manager }`; a device already in the crew joins again only with its current key (`Authorization`), which it keeps; otherwise `409 device_taken`; `403`, `410` as above |
 | `GET /v1/now` | member | `{ now }` (Worker clock, RFC 3339, seconds) |
 | `GET /v1/list?prefix=&after=` | member | `{ files: [{ path, size, written_at, writer }], next }`, 1000 per page |
 | `GET /v1/file?path=` | member | bytes; `404` |
@@ -65,7 +83,7 @@ Every request except `/v1/health`, `/v1/setup`, `/v1/join` and `/v1/preview` car
 | `POST /v1/invite` | manager | `{ join_code }`: new code; old links answer `410 link_renewed`; keys keep working |
 | `POST /v1/members/<device>/manager` | manager | `204`; `404` unknown device |
 | `DELETE /v1/members/<device>/manager` | that manager (step down) | `204`; `409 last_manager` |
-| `DELETE /v1/members/<device>` | manager, or the device itself (leave) | `204`; its key, member file and claim are deleted; `409 last_manager` |
+| `DELETE /v1/members/<device>` | manager, or the device itself (leave) | `204`; its key, member file and claim are deleted; removing another device renews the join code (the remover holds the new one); `409 last_manager` |
 | any, with an unknown or removed key | | `401 unknown_key` |
 
 Paths the Worker accepts: `crew.json`, `members/<id>.json`, `batons/<id>.json`,

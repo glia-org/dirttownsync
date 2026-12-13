@@ -147,6 +147,14 @@ pub fn discard_pending(dir: &Path) {
     let _ = std::fs::remove_dir_all(pending_dir(dir));
 }
 
+/// A check found no newer version: a version downloaded earlier is no longer offered (a release
+/// was withdrawn), so it is dropped, from memory and disk, and never installed.
+pub fn drop_withdrawn<T>(dir: &Path, pending: &mut Option<T>) {
+    if pending.take().is_some() {
+        discard_pending(dir);
+    }
+}
+
 // ---------------------------------------------------------------------------------------------- the controller
 
 struct Inner {
@@ -326,7 +334,10 @@ impl UpdateCtl {
     async fn fetch(&self) -> Result<bool, String> {
         let updater = self.app.updater_builder().timeout(REQUEST_TIMEOUT).build().map_err(|e| e.to_string())?;
         let found = updater.check().await.map_err(|e| e.to_string())?;
-        let Some(update) = found else { return Ok(self.inner.lock().unwrap().pending.is_some()) };
+        let Some(update) = found else {
+            drop_withdrawn(&self.dir, &mut self.inner.lock().unwrap().pending);
+            return Ok(false);
+        };
         if self.inner.lock().unwrap().pending.as_ref().is_some_and(|p| p.version == update.version) {
             return Ok(true);
         }
@@ -519,6 +530,20 @@ mod tests {
         discard_pending(&d);
         assert!(load_pending(&d).is_none());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_downloaded_version_the_feed_no_longer_offers_is_dropped() {
+        let dir = temp("withdrawn");
+        save_pending(&dir, &serde_json::json!({ "version": "0.1.6" }), b"installer").unwrap();
+        let mut pending = Some("0.1.6");
+        drop_withdrawn(&dir, &mut pending);
+        assert_eq!(pending, None);
+        assert!(load_pending(&dir).is_none());
+        // nothing downloaded: nothing to do
+        let mut none: Option<&str> = None;
+        drop_withdrawn(&dir, &mut none);
+        assert_eq!(none, None);
     }
 
     #[test]

@@ -420,4 +420,19 @@ pub trait Connector: Send + Sync {
     async fn preview(&self, link: &str) -> Result<JoinPreview, ActionError>;
     async fn join(&self, link: &str, device: &str, member_name: &str) -> Result<Connected, ActionError>;
     async fn reconnect(&self, address: &CrewAddress, secret: &str, device: &str) -> Result<std::sync::Arc<dyn CrewStore>, ActionError>;
+    /// The crew ID an invite link leads to, when the link alone tells (no network).
+    fn link_crew(&self, _link: &str) -> Option<String> {
+        None
+    }
+    /// Joins again with the secret this device already holds for the crew, so the kind can keep
+    /// it (a Cloudflare crew binds a device ID to its key).
+    async fn rejoin(&self, link: &str, device: &str, member_name: &str, _secret: &str) -> Result<Connected, ActionError> {
+        self.join(link, device, member_name).await
+    }
+    /// Brings the crew's storage up to this app's version when it runs older code (a Cloudflare
+    /// crew's Worker), keeping its data. `credential` is what `create` was given. `Ok(true)`: it
+    /// was upgraded; `Ok(false)`: nothing to do. A failure leaves the storage as it was.
+    async fn upgrade(&self, _address: &CrewAddress, _credential: &str) -> Result<bool, ActionError> {
+        Ok(false)
+    }
 }

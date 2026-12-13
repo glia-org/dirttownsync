@@ -24,7 +24,7 @@ use std::sync::Arc;
 /// The Worker module uploaded at setup.
 pub const WORKER_JS: &str = include_str!("../../../worker/src/worker.js");
 /// Version of the embedded Worker (`/v1/health` answers it); keep in step with `worker.js`.
-pub const WORKER_VERSION: u32 = 1;
+pub const WORKER_VERSION: u32 = 2;
 
 pub const CLOUDFLARE_API: &str = "https://api.cloudflare.com/client/v4";
 
@@ -83,7 +83,10 @@ impl CloudflareConnector {
     }
 
     async fn post_public(&self, host: &str, path: &str, body: serde_json::Value) -> Result<serde_json::Value, ActionError> {
-        let req = HttpRequest::new("POST", format!("{}{path}", link::base_url(host))).json(&body);
+        self.post(HttpRequest::new("POST", format!("{}{path}", link::base_url(host))).json(&body)).await
+    }
+
+    async fn post(&self, req: HttpRequest) -> Result<serde_json::Value, ActionError> {
         let res = self.http.send(req).await.map_err(|_| ActionError::Store(StoreError::Network))?;
         match res.status {
             200 | 201 => Ok(res.json()),
@@ -177,11 +180,24 @@ impl Connector for CloudflareConnector {
     }
 
     async fn join(&self, link: &str, device: &str, member_name: &str) -> Result<Connected, ActionError> {
-        let (host, code) = parse_link(link).ok_or(ActionError::BadLink)?;
-        let v = self.post_public(&host, "/v1/join", json!({ "join_code": code, "device": device, "name": member_name })).await?;
-        let key = v["key"].as_str().ok_or_else(|| ActionError::Other("cloudflare_api:bad join answer".into()))?;
-        let name = v["crew_name"].as_str().unwrap_or_default();
-        Ok(Connected { address: Self::address(name, &host, false), secret: key.to_string(), store: self.store(&host, key, device) })
+        self.join_with(link, device, member_name, None).await
+    }
+
+    fn link_crew(&self, link: &str) -> Option<String> {
+        parse_link(link).map(|(host, _)| crew_id(&host))
+    }
+
+    /// Sends the device's current key: the Worker keeps it instead of refusing the device ID.
+    async fn rejoin(&self, link: &str, device: &str, member_name: &str, secret: &str) -> Result<Connected, ActionError> {
+        self.join_with(link, device, member_name, Some(secret)).await
+    }
+
+    /// `credential` is the creator's Cloudflare API token, kept since the crew was created.
+    async fn upgrade(&self, address: &CrewAddress, credential: &str) -> Result<bool, ActionError> {
+        if address.kind != StoreKind::Cloudflare || !address.created_by_me {
+            return Ok(false);
+        }
+        setup::upgrade(self.http.as_ref(), &self.api_base, credential, &address.address).await
     }
 
     /// No network call: a crew whose key was removed shows up as `StoreError::Removed` on the
@@ -191,6 +207,21 @@ impl Connector for CloudflareConnector {
             return Err(ActionError::BadLink);
         }
         Ok(self.store(&address.address, secret, device))
+    }
+}
+
+impl CloudflareConnector {
+    async fn join_with(&self, link: &str, device: &str, member_name: &str, key: Option<&str>) -> Result<Connected, ActionError> {
+        let (host, code) = parse_link(link).ok_or(ActionError::BadLink)?;
+        let mut req = HttpRequest::new("POST", format!("{}/v1/join", link::base_url(&host)))
+            .json(&json!({ "join_code": code, "device": device, "name": member_name }));
+        if let Some(k) = key.filter(|k| !k.is_empty()) {
+            req = req.header("Authorization", format!("Bearer {k}"));
+        }
+        let v = self.post(req).await?;
+        let key = v["key"].as_str().ok_or_else(|| ActionError::Other("cloudflare_api:bad join answer".into()))?;
+        let name = v["crew_name"].as_str().unwrap_or_default();
+        Ok(Connected { address: Self::address(name, &host, false), secret: key.to_string(), store: self.store(&host, key, device) })
     }
 }
 
@@ -246,6 +277,24 @@ mod tests {
         let link = conn.store.invite_link().await.unwrap().unwrap();
         assert!(c.handles(&link));
         assert_eq!(parse_link(&link).unwrap().0, conn.address.address);
+    }
+
+    #[tokio::test]
+    async fn joining_again_sends_the_device_key_and_keeps_it() {
+        let fake = Arc::new(FakeHttp::new(|r| {
+            assert!(r.url.ends_with("/v1/join"));
+            match r.header_value("Authorization") {
+                Some("Bearer OLD") => ok(200, json!({ "key": "OLD", "crew_name": "Diggers", "manager": true })),
+                _ => ok(409, json!({ "error": "device_taken" })),
+            }
+        }));
+        let c = CloudflareConnector::with_http(fake.clone(), CLOUDFLARE_API, Wait::default());
+        let link = "dirttown-sync://join/cf/dts-crew-ab12cd34.anna.workers.dev#CODE";
+        assert_eq!(c.link_crew(link), Some(crew_id("dts-crew-ab12cd34.anna.workers.dev")));
+        let conn = c.rejoin(link, "DEV", "Anna", "OLD").await.unwrap();
+        assert_eq!(conn.secret, "OLD");
+        // without the key, another device's ID is refused
+        assert!(matches!(c.join(link, "DEV", "Mallory").await, Err(ActionError::Store(StoreError::Rejected))));
     }
 
     #[tokio::test]

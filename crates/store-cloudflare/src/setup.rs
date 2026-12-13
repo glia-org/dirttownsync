@@ -1,7 +1,7 @@
 //! Deploying a crew Worker into the creator's Cloudflare account (spec §5.3, "Setup").
 
 use crate::http::{hex, random_bytes, random_name, Http, HttpRequest, HttpResponse};
-use crate::{errors, WORKER_JS};
+use crate::{errors, WORKER_JS, WORKER_VERSION};
 use dts_api::{ActionError, StoreError};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -123,8 +123,7 @@ pub fn script_name() -> String {
 
 /// The multipart body of the script upload: metadata (bindings, migration) and the module.
 pub fn upload_body(setup_secret: &str) -> (String, Vec<u8>) {
-    let boundary = format!("----dts{}", hex(&random_bytes::<12>()));
-    let metadata = json!({
+    script_body(json!({
         "main_module": MODULE_NAME,
         "compatibility_date": COMPATIBILITY_DATE,
         "bindings": [
@@ -132,7 +131,24 @@ pub fn upload_body(setup_secret: &str) -> (String, Vec<u8>) {
             { "type": "secret_text", "name": "SETUP_SECRET", "text": setup_secret },
         ],
         "migrations": { "new_tag": "v1", "new_sqlite_classes": ["Crew"] },
-    });
+    }))
+}
+
+/// The body that replaces a running crew Worker's code. The Durable Object keeps its class and
+/// binding, so its data stays; its migration (`v1`) is applied already, so none is sent. The
+/// setup secret was used once and is not carried over (the Worker refuses a second setup anyway).
+pub fn upgrade_body() -> (String, Vec<u8>) {
+    script_body(json!({
+        "main_module": MODULE_NAME,
+        "compatibility_date": COMPATIBILITY_DATE,
+        "bindings": [
+            { "type": "durable_object_namespace", "name": "CREW", "class_name": "Crew" },
+        ],
+    }))
+}
+
+fn script_body(metadata: Value) -> (String, Vec<u8>) {
+    let boundary = format!("----dts{}", hex(&random_bytes::<12>()));
     let mut body = Vec::new();
     let mut part = |name: &str, ctype: &str, data: &[u8]| {
         body.extend_from_slice(
@@ -248,6 +264,51 @@ pub async fn deploy(
     let limit = if new_subdomain { wait.limit_new_subdomain } else { wait.limit };
     wait_until_up(http, &host, wait.interval, limit, progress).await?;
     Ok(Deployed { host, setup_secret })
+}
+
+/// The version a crew Worker reports at `/v1/health`, `None` when it doesn't answer as one.
+async fn worker_version(http: &dyn Http, host: &str) -> Result<Option<u64>, ActionError> {
+    let url = format!("{}/v1/health", crate::link::base_url(host));
+    let res = http.send(HttpRequest::new("GET", url)).await.map_err(|_| ActionError::Store(StoreError::Network))?;
+    let v = res.json();
+    if res.status != 200 || v["app"].as_str() != Some("dirttown-crew") {
+        return Ok(None);
+    }
+    // the first Worker reported `version: 1`; anything unreadable counts as that
+    Ok(Some(v["version"].as_u64().unwrap_or(1)))
+}
+
+/// Replaces the code of the crew Worker at `host` with the embedded one when it reports an older
+/// version. Same script, class and binding, so the crew's Durable Object and its data stay.
+/// `Ok(false)`: already current (or not a crew Worker we can tell). Any failure leaves the
+/// running Worker as it was; the caller tries again later.
+pub async fn upgrade(http: &dyn Http, api_base: &str, token: &str, host: &str) -> Result<bool, ActionError> {
+    match worker_version(http, host).await? {
+        Some(v) if v < WORKER_VERSION as u64 => {}
+        _ => return Ok(false),
+    }
+    let token = token.trim();
+    if token.is_empty() || !token.chars().all(|c| c.is_ascii_graphic()) {
+        return Err(ActionError::Other(errors::BAD_TOKEN.into()));
+    }
+    let script = host.split('.').next().filter(|s| s.starts_with("dts-crew-")).ok_or(ActionError::BadLink)?;
+    let api = Api { http, base: api_base, token };
+    let accounts = api.get("/accounts?per_page=50").await.map_err(|f| action_error(f, PERM_ACCOUNT))?;
+    // The script lives in one of the token's accounts; never upload into one that lacks it
+    // (that would make a second, empty Worker).
+    let mut owner = None;
+    for id in accounts.as_array().into_iter().flatten().filter_map(|a| a["id"].as_str()) {
+        let scripts = api.get(&format!("/accounts/{id}/workers/scripts")).await.map_err(|f| action_error(f, PERM_SCRIPTS))?;
+        if scripts.as_array().into_iter().flatten().any(|s| s["id"].as_str() == Some(script)) {
+            owner = Some(id.to_string());
+            break;
+        }
+    }
+    let account = owner.ok_or_else(|| ActionError::Other(format!("{}script {script} not found", errors::API)))?;
+    let (ctype, body) = upgrade_body();
+    let req = HttpRequest::new("PUT", api.url(&format!("/accounts/{account}/workers/scripts/{script}"))).bytes(&ctype, body);
+    api.send(req).await.map_err(|f| action_error(f, PERM_SCRIPTS))?;
+    Ok(true)
 }
 
 async fn wait_until_up(
@@ -431,6 +492,86 @@ mod tests {
         let (r, _) = run(&fake, "tok").await;
         let e = r.err().unwrap().to_string();
         assert!(e.starts_with(errors::API) && e.contains("10021 Uncaught SyntaxError"), "{e}");
+    }
+
+    const HOST: &str = "dts-crew-ab12cd34.anna.workers.dev";
+
+    /// An account holding the crew's script, whose Worker reports `version`; `over` may replace answers.
+    fn running_crew(
+        version: u64,
+        over: impl Fn(&HttpRequest) -> Option<Result<HttpResponse, String>> + Send + Sync + 'static,
+    ) -> FakeHttp {
+        FakeHttp::new(move |r| {
+            if let Some(res) = over(r) {
+                return res;
+            }
+            let path = r.url.strip_prefix(API).unwrap_or(&r.url);
+            match (r.method, path) {
+                ("GET", "/accounts?per_page=50") => cf_ok(json!([{ "id": "other" }, { "id": "acc1" }])),
+                ("GET", "/accounts/other/workers/scripts") => cf_ok(json!([{ "id": "something-else" }])),
+                ("GET", "/accounts/acc1/workers/scripts") => cf_ok(json!([{ "id": "dts-crew-ab12cd34" }])),
+                ("PUT", "/accounts/acc1/workers/scripts/dts-crew-ab12cd34") => cf_ok(json!({ "id": "dts-crew-ab12cd34" })),
+                ("GET", u) if u == format!("https://{HOST}/v1/health") => ok(200, json!({ "app": "dirttown-crew", "version": version })),
+                _ => Err(format!("unexpected {} {}", r.method, r.url)),
+            }
+        })
+    }
+
+    fn calls(fake: &FakeHttp) -> Vec<String> {
+        fake.log.lock().unwrap().iter().map(|r| format!("{} {}", r.method, r.url.replace(API, ""))).collect()
+    }
+
+    #[tokio::test]
+    async fn an_older_crew_worker_is_replaced_in_place_keeping_its_durable_object() {
+        let fake = running_crew(1, |_| None);
+        assert!(upgrade(&fake, API, "tok", HOST).await.unwrap());
+        assert_eq!(calls(&fake), [
+            format!("GET https://{HOST}/v1/health"),
+            "GET /accounts?per_page=50".to_string(),
+            "GET /accounts/other/workers/scripts".into(),
+            "GET /accounts/acc1/workers/scripts".into(),
+            "PUT /accounts/acc1/workers/scripts/dts-crew-ab12cd34".into(),
+        ]);
+        let log = fake.log.lock().unwrap();
+        assert!(log[1..].iter().all(|r| r.header_value("Authorization") == Some("Bearer tok")));
+        let up = &log[4];
+        let body = String::from_utf8(up.body.clone()).unwrap();
+        let meta_start = body.find("Content-Type: application/json\r\n\r\n").unwrap() + 34;
+        let meta: Value = serde_json::from_str(&body[meta_start..body[meta_start..].find("\r\n").unwrap() + meta_start]).unwrap();
+        // same module name, class and binding; no migration (v1 is applied), no setup secret
+        assert_eq!(meta["main_module"], "worker.js");
+        assert_eq!(meta["bindings"], json!([{ "type": "durable_object_namespace", "name": "CREW", "class_name": "Crew" }]));
+        assert!(meta.get("migrations").is_none(), "{meta}");
+        assert!(body.contains(&format!("const WORKER_VERSION = {WORKER_VERSION};")));
+    }
+
+    #[tokio::test]
+    async fn a_current_crew_worker_is_left_alone() {
+        let fake = running_crew(WORKER_VERSION as u64, |_| None);
+        assert!(!upgrade(&fake, API, "tok", HOST).await.unwrap());
+        assert_eq!(calls(&fake), [format!("GET https://{HOST}/v1/health")]);
+        // not answering as a crew Worker: nothing is uploaded either
+        let fake = running_crew(1, |r| r.url.ends_with("/v1/health").then(|| ok(404, json!({}))));
+        assert!(!upgrade(&fake, API, "tok", HOST).await.unwrap());
+        assert_eq!(calls(&fake).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_failed_upgrade_is_reported_and_uploads_nothing_else() {
+        // the upload is refused: an error, the running Worker stays
+        let fake = running_crew(1, |r| (r.method == "PUT").then(|| cf_err(500, 10013, "internal")));
+        let e = upgrade(&fake, API, "tok", HOST).await.unwrap_err().to_string();
+        assert!(e.starts_with(errors::API), "{e}");
+        // the script is in none of the token's accounts: never uploaded elsewhere
+        let fake = running_crew(1, |r| r.url.ends_with("/acc1/workers/scripts").then(|| cf_ok(json!([]))));
+        assert!(upgrade(&fake, API, "tok", HOST).await.is_err());
+        assert!(calls(&fake).iter().all(|c| !c.starts_with("PUT")));
+        // token revoked
+        let fake = running_crew(1, |r| r.url.ends_with("/accounts?per_page=50").then(|| cf_err(401, 1000, "Invalid API Token")));
+        assert_eq!(upgrade(&fake, API, "tok", HOST).await.unwrap_err().to_string(), errors::BAD_TOKEN);
+        // the Worker can't be reached: network
+        let fake = FakeHttp::new(|_| Err("dns".into()));
+        assert!(matches!(upgrade(&fake, API, "tok", HOST).await, Err(ActionError::Store(StoreError::Network))));
     }
 
     #[test]

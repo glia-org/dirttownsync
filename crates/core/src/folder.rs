@@ -315,6 +315,8 @@ impl CrewStore for FolderCrew {
         if device != self.device {
             let marker = serde_json::json!({ "device": device, "by": self.device, "at": fmt_time(now()) });
             self.store.replace(&format!("removed/{device}.json"), marker.to_string().as_bytes())?;
+            // The removed member's link stops working (as with the crew Worker).
+            self.store.replace("invite.json", &serde_json::to_vec(&InviteFile { code: join_code() }).unwrap())?;
         }
         let _ = self.store.delete(&member_path(device)).await;
         let _ = self.store.delete(&crate::model::baton_path(device)).await;

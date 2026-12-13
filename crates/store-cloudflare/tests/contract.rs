@@ -130,6 +130,15 @@ async fn contract_against_local_worker() {
     a.remove_member(C).await.unwrap();
     assert_eq!(c.list("").await, Err(StoreError::Removed));
     assert_eq!(c.write_own(&format!("batons/{C}.json"), b"{}").await, Err(StoreError::Removed));
+    // ... and their link too: the remover holds a new one
+    assert!(matches!(conn.join(&new_link, C, "Chris").await, Err(dts_api::ActionError::Store(StoreError::LinkRenewed))));
+    let after = a.invite_link().await.unwrap().unwrap();
+    assert_ne!(after, new_link);
+
+    // a device in the crew joins again only with its own key, and keeps it
+    assert!(matches!(conn.join(&after, B, "Mallory").await, Err(dts_api::ActionError::Store(StoreError::Rejected))));
+    let re = conn.rejoin(&after, B, "Ben", &joined.secret).await.unwrap();
+    assert_eq!(re.secret, joined.secret);
 
     // reconnect with the stored address and key
     let again: Arc<dyn CrewStore> = conn.reconnect(&joined.address, &joined.secret, B).await.unwrap();
