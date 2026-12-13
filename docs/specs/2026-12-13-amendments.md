@@ -1,0 +1,39 @@
+# Amendments to the specification (2026-12-13)
+
+These override `docs/specs/2026-12-13-world-sync.md` where they differ. `docs/design.md` stays the record of decisions.
+
+## Scope of v0.1 (tonight)
+
+Build: T1 game reader, T2 local state and slots, T3 crew Worker + Cloudflare adapter + setup inside the app, T5 sync engine, T6 app shell (window, tray, single instance, EN/DE tables, language setting; deep link if cheap), T7 screens in the construction look. Plus a **folder store** (`StoreKind::Folder`): a crew in a local or shared folder, for development and the two-instances test.
+
+Not in v0.1: drive adapters (T4), Linux/Steam Deck (T8), installer and self-update (T9), the invite web page (joining is by pasting the link), autostart (setting shown, may be a no-op), notifications outside the window (bars inside the window are enough).
+
+A second instance on one PC (for testing) runs with the environment variable `DTS_DATA_DIR` pointing to its own app data folder and `DTS_GAME_DIR` pointing to a copy of a game account folder; single-instance locking is keyed on the data folder.
+
+## Shared contract
+
+`crates/api` (`dts-api`): `Store`, `Backend`, `AppState` and the view types, `EventSink`. Do not change it without saying so in your report; additions are fine if the other parts keep compiling.
+
+## Decisions after the spec
+
+- **Look:** the construction look, *All in*, v2: `results/mockup-site/proto2.html`, sources `results/mockup-site/src-v2/` (`b2-site.css` holds the look). It replaces §14's Fluent tokens. Layout, sizes, order and texts stay those of the spec/proto2.1. Materials: everything **except the clipboard** (details sit on the plain kraft panel). Status colours: the look study's site colours (filled safety orange for waiting and stopped responding, earth brown for receiving, violet playing, green up to date, red two versions, concrete grey only on this PC).
+- **Stamps:** short stamp text ("UP TO DATE", "ARRIVING", "SENDING", "IN USE", "STOPPED RESPONDING", "ONLY ON THIS PC", "TWO VERSIONS", German equivalents), the detail ("from Ben · arrives when the game closes") in normal text in the row.
+- **Logo:** not one of the four logo concepts. Use the simple icon from the earlier mock-ups (a landscape/hill glyph, as in `results/mockup/proto2.1.html`'s title bar) on a dark tile, in machine yellow. Placeholder quality is fine for v0.1.
+- **Invite link:** only managers see and copy it (spec §7 said every member).
+- **Managers:** a manager can make another member a manager and can step down while at least one other manager remains; the last manager cannot be removed or step down.
+- **Renaming:** `worlds/<world>/name/<time>-<device>.json`, newest wins (as in the spec).
+- **Worker setup secret:** as in the spec (only the join code's hash and a one-time setup secret in the Worker).
+- **Mod / game-version warning:** when the game starts (process seen) for every shared world with a difference, and again when such a world is loaded.
+- **Differences reference:** the game version is compared with the newest version any member has; mods with what most members (seen in the last 14 days) have, ties to this PC.
+- **Language:** the app follows the system language by default; Settings has a choice System / English / Deutsch (`Settings.language`).
+- **Clocks:** "stopped responding" (2 min) and the lapse (10 min) are judged by the storage's clock: `Entry.written_at` of `batons/<device>.json` against `Store::now()`. Never by a PC's own clock.
+- **Hosted or local:** a world is claimed on every load, hosted or local (`save: loaded`); `net: hosting on Steam` before the load marks the session as hosted.
+- **Game row:** the game's own words and format in the game's language (German: `GERADE EBEN`, `VOR 52 MIN`, `VOR 11 H`, `VOR 3 TAGEN`, `GESTERN`; sizes in whole MB, `< 1 MB` below 1 MB; play time `1 h 22 min`). Days-old wording is an assumption (spec §13).
+
+## Build environment (Windows PC, from WSL)
+
+- Rust (stable, MSVC) as `/mnt/c/Users/<user>/.cargo/bin/cargo.exe`; run it from a folder under `/mnt/c`. Use your own target folder: `CARGO_TARGET_DIR='C:\Users\<user>\source\repos\dirttown\target-<part>'` so parallel builds do not wait on each other.
+- Node 26 / npm 11 on Windows: `cmd.exe /c "npm …"` from a folder under `/mnt/c`.
+- Real game data (read only, never write): `/mnt/c/Users/<user>/AppData/Roaming/Dirt Town/<account>/` (`saves/`, `backup/`, `log/`, `settings.machine.toml`, `mods/`), log `…/Dirt Town/dirttown.log`, Steam manifest `/mnt/c/Program Files (x86)/Steam/steamapps/appmanifest_5275590.acf`. Copy what tests need into the crate's test fixtures (save headers only: the first 4 KB of a save is enough for header tests; do not copy whole saves into the repository).
+- Before starting any Windows program other than cargo, node/npm and Edge, check that Escape from Tarkov is not running (`tasklist.exe /FI "IMAGENAME eq EscapeFromTarkov.exe"`); never touch its process or files.
+- No git commits (no git identity is configured yet). Do not change files outside your part, except adding yourself to nothing: the workspace `Cargo.toml` already lists all members.

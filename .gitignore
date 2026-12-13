@@ -1,0 +1,8 @@
+/target/
+/target-*/
+**/node_modules/
+**/dist/
+app/src-tauri/gen/
+*.log
+/backups/
+results/**/shots*/
