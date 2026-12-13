@@ -87,7 +87,18 @@ impl LocalState {
     }
 
     pub fn settings(&self) -> Settings {
-        read_json(&self.dir.join("settings.json")).unwrap_or_default()
+        let mut s: Settings = read_json(&self.dir.join("settings.json")).unwrap_or_default();
+        // Earlier versions defaulted "start with Windows" to on without acting on it. Once, on the first
+        // start of this version, a stored "on" is reset to off (it was never the user's choice).
+        let marker = self.dir.join("autostart-default-reset");
+        if !marker.exists() {
+            if s.start_with_system {
+                s.start_with_system = false;
+                let _ = self.save_settings(&s);
+            }
+            let _ = std::fs::write(&marker, b"");
+        }
+        s
     }
     pub fn save_settings(&self, s: &Settings) -> std::io::Result<()> {
         write_json_atomic(&self.dir.join("settings.json"), s)
@@ -189,6 +200,23 @@ impl Secrets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn start_with_system_is_off_by_default_and_reset_once() {
+        let d = tempfile::tempdir().unwrap();
+        let s = LocalState::open(d.path()).unwrap();
+        assert!(!s.settings().start_with_system);
+        let d = tempfile::tempdir().unwrap();
+        let s = LocalState::open(d.path()).unwrap();
+        // A file written by an older version, with the old default.
+        std::fs::write(d.path().join("settings.json"), r#"{"start_with_system":true,"share_new_automatically":false,"language":null}"#).unwrap();
+        assert!(!s.settings().start_with_system);
+        // The user turns it on afterwards: it stays on.
+        let mut on = s.settings();
+        on.start_with_system = true;
+        s.save_settings(&on).unwrap();
+        assert!(s.settings().start_with_system);
+    }
 
     #[test]
     fn device_id_is_kept_and_files_round_trip() {

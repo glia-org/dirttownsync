@@ -293,7 +293,7 @@
  "Keep sharing in the background": "Im Hintergrund weiter teilen",
  "Worlds arrive and are sent while you play other games, even when this app is closed.": "Welten kommen an und werden gesendet, während du andere Spiele spielst, auch wenn diese App geschlossen ist.",
  "Start with Windows": "Mit Windows starten",
- "Worlds are only sent and received while the app runs. It waits in the system tray.": "Welten werden nur gesendet und empfangen, solange die App läuft. Sie wartet im Infobereich.",
+ "Opens Dirt Town Sync in the tray when you sign in, so worlds arrive before you start the game.": "Öffnet Dirt Town Sync beim Anmelden im Infobereich, damit Welten schon da sind, bevor du das Spiel startest.",
  "Share new games with the crew automatically": "Neue Spiele automatisch mit der Crew teilen",
  "When off, a new game stays on this {d} until you share it.": "Wenn aus, bleibt ein neues Spiel auf diesem {d}, bis du es teilst.",
  "Crews": "Crews",

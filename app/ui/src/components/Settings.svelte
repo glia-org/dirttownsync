@@ -49,7 +49,7 @@
       <select class="langsel" aria-label={t('Language')} value={langChoice} onchange={(e) => pickLang(e.currentTarget.value)}>
         <option value="system">{t('System')}</option><option value="en">English</option><option value="de">Deutsch</option></select></div></div>
   <div class="section"><h3>{t('Sharing')}</h3>
-    <div class="setrow"><Icon name="power" /><div class="grow"><b>{t('Start with Windows')}</b><div class="desc">{t('Worlds are only sent and received while the app runs. It waits in the system tray.')}</div></div>{@render toggle(s.start_with_system, t('Start with Windows'), () => setSetting({ start_with_system: !s.start_with_system }))}</div>
+    <div class="setrow"><Icon name="power" /><div class="grow"><b>{t('Start with Windows')}</b><div class="desc">{t('Opens Dirt Town Sync in the tray when you sign in, so worlds arrive before you start the game.')}</div></div>{@render toggle(s.start_with_system, t('Start with Windows'), () => setSetting({ start_with_system: !s.start_with_system }))}</div>
     <div class="setrow"><Icon name="share" /><div class="grow"><b>{t('Share new games with the crew automatically')}</b><div class="desc">{t('When off, a new game stays on this {d} until you share it.', { d: t('PC') })}</div></div>{@render toggle(s.share_new_automatically, t('Share new games with the crew automatically'), () => setSetting({ share_new_automatically: !s.share_new_automatically }))}</div></div>
   <div class="section"><h3>{t('Crews')}</h3>
     {#each app.crews as c (c.crew)}

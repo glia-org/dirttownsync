@@ -18,6 +18,9 @@
       "allow": [{ "url": "https://*" }, { "url": "steam://*" }]
     },
     "deep-link:default",
-    "notification:default"
+    "notification:default",
+    "autostart:allow-enable",
+    "autostart:allow-disable",
+    "autostart:allow-is-enabled"
   ]
 }

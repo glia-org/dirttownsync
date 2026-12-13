@@ -82,8 +82,11 @@ pub async fn dismiss_notice(b: State<'_, BackendState>, id: String) -> R<()> {
     b.0.dismiss_notice(&id).await
 }
 #[tauri::command]
-pub async fn set_settings(b: State<'_, BackendState>, settings: Settings) -> R<()> {
-    b.0.set_settings(settings).await
+pub async fn set_settings(app: tauri::AppHandle, b: State<'_, BackendState>, settings: Settings) -> R<()> {
+    let want = settings.start_with_system;
+    b.0.set_settings(settings).await?;
+    crate::autostart::apply(&app, want);
+    Ok(())
 }
 
 /// The Cloudflare token page with the permissions filled in.

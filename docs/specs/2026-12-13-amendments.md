@@ -6,7 +6,7 @@ These override `docs/specs/2026-12-13-world-sync.md` where they differ. `docs/de
 
 Build: T1 game reader, T2 local state and slots, T3 crew Worker + Cloudflare adapter + setup inside the app, T5 sync engine, T6 app shell (window, tray, single instance, EN/DE tables, language setting; deep link if cheap), T7 screens in the construction look. Plus a **folder store** (`StoreKind::Folder`): a crew in a local or shared folder, for development and the two-instances test.
 
-Not in v0.1: drive adapters (T4), Linux/Steam Deck (T8), installer and self-update (T9), the invite web page (joining is by pasting the link), autostart (setting shown, may be a no-op), notifications outside the window (bars inside the window are enough).
+Not in v0.1: drive adapters (T4), Linux/Steam Deck (T8), installer and self-update (T9), the invite web page (joining is by pasting the link), autostart (added in 0.1.6: off by default, starts in the tray), notifications outside the window (bars inside the window are enough).
 
 A second instance on one PC (for testing) runs with the environment variable `DTS_DATA_DIR` pointing to its own app data folder and `DTS_GAME_DIR` pointing to a copy of a game account folder; single-instance locking is keyed on the data folder.
 

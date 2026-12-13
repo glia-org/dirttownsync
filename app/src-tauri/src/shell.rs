@@ -217,6 +217,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![crate::autostart::AUTOSTART_ARG])))
         .setup(|app| {
             let handle = app.handle().clone();
             let sink = Arc::new(TauriSink { app: handle.clone(), tray_texts: Mutex::new(None), update_tray: Mutex::new(None), de: AtomicBool::new(false) });
@@ -312,9 +313,15 @@ pub fn run() {
             }
 
             // The window is made here, not by the config, so that an update can install before it opens.
+            let hidden = crate::autostart::started_by_autostart();
             for config in app.config().app.windows.iter() {
-                WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
+                let w = WebviewWindowBuilder::from_config(app.handle(), config)?.visible(!hidden).build()?;
+                if hidden {
+                    // The window-state plugin may have shown it again when restoring its position.
+                    let _ = w.hide();
+                }
             }
+            crate::autostart::apply(app.handle(), initial.settings.start_with_system);
             let visible = app.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
             set_window_visible(app.handle(), visible);
             Ok(())

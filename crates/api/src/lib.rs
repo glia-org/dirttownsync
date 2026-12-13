@@ -256,6 +256,8 @@ pub enum Difference {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
+    /// Start the app at Windows sign-in (in the tray). Off by default.
+    #[serde(default)]
     pub start_with_system: bool,
     pub share_new_automatically: bool,
     /// None = follow the system language (amendments: language setting).
@@ -264,7 +266,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { start_with_system: true, share_new_automatically: false, language: None }
+        Self { start_with_system: false, share_new_automatically: false, language: None }
     }
 }
 
