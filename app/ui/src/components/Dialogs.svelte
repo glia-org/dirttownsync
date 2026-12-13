@@ -8,16 +8,49 @@
   const app = $derived(ui.app!);
   const gw = $derived(gameWords(app));
   let ok: HTMLButtonElement | undefined = $state();
+  let box: HTMLElement | undefined = $state();
+  // Focus: the dialog takes it when it opens, keeps it while it is open, and gives it back to whatever opened it.
+  let opener: HTMLElement | null = null;
+  let open = false;
+  // before the page behind the dialog is made inert, which would take the focus away
+  $effect.pre(() => {
+    if (d && !open) {
+      open = true;
+      opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    }
+  });
+  $effect(() => {
+    if (!d && open) {
+      open = false;
+      const back = opener && opener.isConnected ? opener : (document.getElementById('content') as HTMLElement | null);
+      opener = null;
+      // after the page has re-rendered, so a button that moved is found again
+      queueMicrotask(() => back?.focus({ preventScroll: true }));
+    }
+  });
   $effect(() => { if (d && ok) ok.focus({ preventScroll: true }); });
+  const focusable = () => [...(box?.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') ?? [])];
+  function onKey(e: KeyboardEvent) {
+    if (e.key !== 'Tab' || !box) return;
+    const f = focusable();
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1], at = document.activeElement;
+    if (!box.contains(at)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+    else if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+  }
+  const destructive = $derived(!!d && ['unshare', 'remove_world', 'remove', 'leave'].includes(d.kind));
   const crewOf = (id: string) => app.crews.find((c) => c.crew === id);
   const member = (crewId: string, device: string) => crewOf(crewId)?.members.find((m) => m.device === device);
   const colors = ['#9a4f1c', '#5f6b1f', '#46586a', '#8e3b2a', '#86600e', '#4a4a48', '#3f6b4a'];
   const isDrive = (id: string) => ['one_drive', 'dropbox', 'google_drive'].includes(crewOf(id)?.kind ?? '');
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 {#if d}
   <div class="smoke">
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title" bind:this={box}>
       <div class="dbody">
         {#if d.kind === 'restore'}
           {@const w = world(d.world)}
@@ -35,7 +68,7 @@
           <p class="muted">{t('This only affects this PC.')}</p>
         {:else if d.kind === 'renew'}
           <h2 id="dlg-title">{t('Make a new invite link?')}</h2>
-          {#if isDrive(d.crew)}<p>{t('The current link stops working at once. With OneDrive the link carries access to your folder, so everyone in the crew has to open the new link once to keep sharing.')}</p>
+          {#if isDrive(d.crew)}<p>{t('The current link stops working at once. With OneDrive the link carries access to your folder, so everyone in the crew has to paste the new link in the app once to keep sharing.')}</p>
           {:else}<p>{t('The current link stops working at once. Everyone who already joined stays in the crew and keeps sharing.')}</p><p class="muted">{t('Do this if the link reached someone who shouldn’t have it.')}</p>{/if}
         {:else if d.kind === 'remove'}
           {@const m = member(d.crew, d.device)}
@@ -70,7 +103,7 @@
         {/if}
       </div>
       <div class="dfoot">
-        <button class="btn primary" bind:this={ok} id="dlg-ok" onclick={confirmDialog}>
+        <button class="btn primary" class:danger={destructive} bind:this={ok} id="dlg-ok" onclick={confirmDialog}>
           {#if d.kind === 'restore'}{t('Add as new save')}{:else if d.kind === 'unshare'}{t('Stop sharing')}{:else if d.kind === 'remove_world'}{t('Remove from list')}{:else if d.kind === 'renew'}{t('Make a new link')}
           {:else if d.kind === 'remove'}{t('Remove')}{:else if d.kind === 'make_manager'}{t('Make manager')}{:else if d.kind === 'step_down'}{t('Step down')}
           {:else if d.kind === 'takeover'}{t('Take over')}{:else if d.kind === 'fork_switch'}{t('Continue with this version')}{:else if d.kind === 'leave'}{t('Leave crew')}{:else}{t('Join crew')}{/if}

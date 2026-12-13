@@ -20,7 +20,7 @@ export type Dialog =
 
 /** Bars the window makes itself after an action (spec §10.3). */
 export type Bar =
-  | { id: string; kind: 'shared'; crew: string }
+  | { id: string; kind: 'shared'; crew: string; world: string }
   | { id: string; kind: 'takenover'; world: string; from?: string }
   | { id: string; kind: 'restored'; world: string; date: string }
   | { id: string; kind: 'fork_chosen'; world: string; by: string; copy?: string }
@@ -28,7 +28,8 @@ export type Bar =
   | { id: string; kind: 'removed_member'; name: string }
   | { id: string; kind: 'renewed'; crew: string }
   | { id: string; kind: 'manager'; name: string }
-  | { id: string; kind: 'left'; crew: string };
+  | { id: string; kind: 'left'; crew: string }
+  | { id: string; kind: 'stepped_down'; crew: string };
 
 export interface Toast { title: string; body?: string; world?: string; error?: boolean }
 
@@ -53,13 +54,22 @@ export const ui = $state({
   pasteLink: '',
   joinError: '',
   create: {
-    step: 'where', store: 'cf' as StoreChoice, token: '', name: '', folder: '', busy: false, error: '', failedStep: '',
+    step: 'where', store: 'cf' as StoreChoice, token: '', name: '', folder: '', busy: false, error: '', errorToken: false, failedStep: '',
     progressStep: '', progress: 0, link: '', share: {} as Record<string, boolean>, useFolder: false
   }
 });
 
+/** Whether the last input was the keyboard, so focus can follow a keyboard user without drawing a ring for a mouse click. */
+export const kbd = { last: false };
+
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let barId = 0;
+
+/** Where friends get the app. There is no invite web page: they install the app, then paste the link in it. */
+export const APP_SITE = 'glia-org.github.io/dirttownsync';
+export function inviteHowTo(): string {
+  return t('Paste it in your Discord or Steam chat. Friends who don’t have the app yet get it from {site} and then paste the link in the app. They need no account.', { site: APP_SITE });
+}
 
 // ------------------------------------------------------------------ derived values
 
@@ -106,10 +116,12 @@ export function errorText(e: unknown, ctx: 'join' | 'token' | 'general' = 'gener
     case 'bad_link': return t('This isn’t a crew invite link. Copy the whole link and try again.');
     case 'store': {
       const d = err.detail;
-      if (ctx === 'token') return d === 'Network' ? t('No connection to Cloudflare.') : t('Setting up didn’t finish. Nothing is lost; try again.');
+      if (ctx === 'token') return d === 'Network' ? t('No connection to Cloudflare. Check your internet connection and try again.') : t('Setting up didn’t finish. Nothing is lost; try again.');
       if (ctx === 'join') {
         if (d === 'Unauthorized' || d === 'LinkRenewed' || d === 'NotFound') return t('This invite link no longer works. Ask for a new one.');
         if (d === 'Network') return t('Can’t join right now: no connection to the crew’s storage. Try again later.');
+        // this PC's ID is in the crew under another key: the storage's only refusal of a join
+        if (d === 'Rejected') return t('This PC is already in the crew, but its key is missing here. Ask a manager to remove this PC from the crew, then open the link again.');
       }
       if (d === 'Network') return t('Can’t reach the crew’s storage.');
       if (d === 'Quota') return t('The crew’s storage is full.');
@@ -117,19 +129,31 @@ export function errorText(e: unknown, ctx: 'join' | 'token' | 'general' = 'gener
     }
     case 'other': {
       const d = typeof err.detail === 'string' ? err.detail : '';
-      if (d === 'cloudflare_bad_token') return t('Cloudflare didn’t accept this token. Check that you copied all of it.');
-      if (d.startsWith('cloudflare_missing_permission:')) return t('The token lacks the permission {name}.', { name: d.slice('cloudflare_missing_permission:'.length) });
+      if (d === 'cloudflare_bad_token') return t('Cloudflare didn’t accept this token. Copy it again from the token page.');
+      if (d.startsWith('cloudflare_missing_permission:')) return t('This token can’t set up storage. Create it again from the token page in this app.');
+      if (d === 'device_taken') return t('This PC is already in the crew, but its key is missing here. Ask a manager to remove this PC from the crew, then open the link again.');
       if (d === 'cloudflare_not_answering') return t('The crew’s storage doesn’t answer yet. Try again in a few minutes.');
       if (d.startsWith('cloudflare_api:')) return t('Cloudflare refused: {detail}', { detail: d.slice('cloudflare_api:'.length) });
-      return d || t('Something went wrong. Try again.');
+      return t('Something went wrong. Try again.');
     }
   }
 }
 
-/** Runs a backend call; a failure becomes a message. Returns whether it worked. */
-export async function attempt<T>(fn: () => Promise<T>, ctx: 'join' | 'token' | 'general' = 'general'): Promise<{ ok: true; value: T } | { ok: false }> {
-  try { return { ok: true, value: await fn() }; } catch (e) { toast(errorText(e, ctx), { error: true }); return { ok: false }; }
+/** A setup error that a second try with the same token cannot fix. */
+export function isTokenError(e: unknown): boolean {
+  const d = isActionError(e) && e.kind === 'other' && typeof e.detail === 'string' ? e.detail : '';
+  return d === 'cloudflare_bad_token' || d.startsWith('cloudflare_missing_permission:');
 }
+
+/** Runs a backend call; a failure becomes a message. Returns whether it worked. */
+export async function attempt<T>(fn: () => Promise<T>, ctx: 'join' | 'token' | 'general' = 'general', handled?: (e: unknown) => boolean): Promise<{ ok: true; value: T } | { ok: false }> {
+  try { return { ok: true, value: await fn() }; } catch (e) {
+    if (!(isAlreadyMember(e) && handled?.(e))) toast(errorText(e, ctx), { error: true });
+    return { ok: false };
+  }
+}
+/** The backend says this when the invite is for a crew this PC is already in. */
+function isAlreadyMember(e: unknown): boolean { return isActionError(e) && e.kind === 'other' && e.detail === 'already in this crew'; }
 
 // ------------------------------------------------------------------ state from the backend
 
@@ -146,6 +170,8 @@ export async function init(patch?: Record<string, any>) {
   ui.dark = !!mq?.matches;
   mq?.addEventListener('change', (e) => (ui.dark = e.matches));
   window.addEventListener('resize', () => (ui.width = window.innerWidth));
+  window.addEventListener('keydown', () => (kbd.last = true), true);
+  window.addEventListener('pointerdown', () => (kbd.last = false), true);
   ui.dev = await api.devBuild().catch(() => false);
   applyState(await api.getState());
   await listen<AppState>('state', applyState);
@@ -207,8 +233,8 @@ export async function rename(id: string, name: string) {
 export async function share(id: string, crewId?: string) {
   const c = ui.app!.crews.find((x) => x.crew === crewId) ?? ui.app!.crews[0];
   if (!c) return;
-  addBar({ kind: 'shared', crew: c.name });
-  void attempt(() => api.shareWorld(id, c.crew));
+  const r = await attempt(() => api.shareWorld(id, c.crew));
+  if (r.ok) addBar({ kind: 'shared', crew: c.name, world: id });
 }
 
 export function askDialog(d: Dialog) { ui.dialog = d; }
@@ -219,7 +245,7 @@ export async function confirmDialog() {
   ui.dialog = null;
   const app = ui.app!;
   switch (d.kind) {
-    case 'unshare': await attempt(() => api.stopSharing(d.world)); break;
+    case 'unshare': { const r = await attempt(() => api.stopSharing(d.world)); if (r.ok) ui.bars = ui.bars.filter((b) => !(b.kind === 'shared' && b.world === d.world)); break; }
     case 'remove_world': { const r = await attempt(() => api.removeWorld(d.world)); if (r.ok) ui.page = 'home'; break; }
     case 'restore': {
       const before = new Set(app.worlds.map((w) => w.world));
@@ -241,7 +267,10 @@ export async function confirmDialog() {
       const c = ui.app!.crews.find((x) => x.crew === d.crew); const m = c?.members.find((x) => x.device === d.device);
       const r = await attempt(() => api.makeManager(d.crew, d.device)); if (r.ok && m) addBar({ kind: 'manager', name: m.name }); break;
     }
-    case 'step_down': await attempt(() => api.stepDown(d.crew)); break;
+    case 'step_down': {
+      const name = app.crews.find((x) => x.crew === d.crew)?.name ?? '';
+      const r = await attempt(() => api.stepDown(d.crew)); if (r.ok) addBar({ kind: 'stepped_down', crew: name }); break;
+    }
     case 'takeover': {
       const w = world(d.world); const from = w?.state.kind === 'stopped_responding' ? w.state.name : undefined;
       const r = await attempt(() => api.takeOver(d.world)); if (r.ok) { addBar({ kind: 'takenover', world: d.world, from }); ui.sel = d.world; }
@@ -256,11 +285,19 @@ export async function confirmDialog() {
       break;
     }
     case 'leave': {
-      const r = await attempt(() => api.leaveCrew(d.crew)); if (r.ok) { ui.page = 'home'; }
+      const name = app.crews.find((x) => x.crew === d.crew)?.name ?? '';
+      const r = await attempt(() => api.leaveCrew(d.crew)); if (r.ok) { ui.page = 'home'; ui.crewSel = null; addBar({ kind: 'left', crew: name }); }
       break;
     }
     case 'join': {
-      const r = await attempt(() => api.joinCrew(d.link), 'join');
+      const known = app.crews.find((x) => x.name === d.preview.crew_name);
+      const r = await attempt(() => api.joinCrew(d.link), 'join', () => {
+        // Joined before: the crew is already here, so show it instead of an error.
+        if (!known) return false;
+        ui.pasteLink = ''; ui.joinError = ''; ui.crewSel = known.crew; ui.page = 'crew';
+        toast(t('You’re already in {crew}.', { crew: known.name }));
+        return true;
+      });
       if (r.ok) {
         ui.pasteLink = ''; ui.joinError = ''; ui.page = 'home';
         const s = await api.getState(); applyState(s);
@@ -287,12 +324,14 @@ export async function chooseHead(worldId: string, head: string) {
 export async function startJoin(link: string) {
   const l = link.trim();
   ui.joinError = '';
-  if (!l) return;
+  if (!l) { ui.joinError = t('Paste the invite link first.'); return; }
   const r = await attempt(() => api.previewJoin(l), 'join').catch(() => ({ ok: false as const }));
   if (r.ok) ui.dialog = { kind: 'join', link: l, preview: r.value };
-  else ui.joinError = ui.toast?.title ?? '';
-  if (!r.ok) ui.toast = null;
-  if (typeof window !== 'undefined') { ui.page = ui.page === 'settings' ? 'settings' : ui.page; }
+  else if (ui.page === 'settings' || (noCrew() && (ui.page === 'home' || ui.page === 'crew'))) {
+    // The page has the paste field: the error stands under it. Anywhere else (a link opened from outside) the notice stays.
+    ui.joinError = ui.toast?.title ?? '';
+    ui.toast = null;
+  }
 }
 
 export async function setSetting(patch: Partial<Settings>) {
@@ -332,11 +371,11 @@ export async function openWeb(url: string) {
 
 export async function createCloudflare() {
   const c = ui.create;
-  c.busy = true; c.error = ''; c.progress = 0; c.progressStep = ''; c.step = 'cf-setup';
+  c.busy = true; c.error = ''; c.errorToken = false; c.progress = 0; c.progressStep = ''; c.step = 'cf-setup';
   try {
     c.link = await api.createCrewCloudflare(c.name.trim(), c.token.trim());
     c.step = 'done';
-  } catch (e) { c.error = errorText(e, 'token'); }
+  } catch (e) { c.error = errorText(e, 'token'); c.errorToken = isTokenError(e); }
   c.busy = false;
 }
 export async function createFolder() {
@@ -346,7 +385,7 @@ export async function createFolder() {
   c.busy = false;
 }
 export function startCreate() {
-  Object.assign(ui.create, { step: 'where', store: 'cf', token: '', name: '', folder: '', busy: false, error: '', progressStep: '', progress: 0, link: '', share: {}, useFolder: false });
+  Object.assign(ui.create, { step: 'where', store: 'cf', token: '', name: '', folder: '', busy: false, error: '', errorToken: false, progressStep: '', progress: 0, link: '', share: {}, useFolder: false });
   ui.page = 'create';
 }
 export async function finishCreate() {

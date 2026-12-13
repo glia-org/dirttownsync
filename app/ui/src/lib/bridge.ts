@@ -41,7 +41,7 @@ const progress = (op: string, step: string, fraction: number) => emit('progress'
 
 function addCrew(name: string, kind: CrewView['kind'], link: string): string {
   const me = st.crews[0]?.members.find((m) => m.is_me) ?? { device: st.device, name: st.me, is_me: true, manager: true, online: true, last_seen: null, platform: 'windows', game_version: st.game.version, update_waiting: false, mods: st.game.mods, playing: null };
-  st.crews.push({ crew: `${slug(name)}-${++counter}`, name, kind, me_manager: true, members: [{ ...me, is_me: true, manager: true } as never], differences: [], invite_link: link });
+  st.crews.push({ crew: `${slug(name)}-${++counter}`, name, kind, me_manager: true, members: [{ ...me, is_me: true, manager: true } as never], differences: [], invite_link: link, created_by: me.name });
   return link;
 }
 

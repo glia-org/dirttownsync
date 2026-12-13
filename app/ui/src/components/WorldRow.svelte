@@ -7,7 +7,7 @@
   import Icon from './Icon.svelte';
   import Truck from './Truck.svelte';
   let { w }: { w: WorldView } = $props();
-  const chip = $derived(chipOf(w));
+  const chip = $derived(chipOf(w, !!ui.app!.crews.find((c) => c.crew === w.crew)?.offline));
   const on = $derived(useSplit() && selected()?.world === w.world);
   const noCrewYet = $derived(ui.app!.crews.length === 0);
   function open() {

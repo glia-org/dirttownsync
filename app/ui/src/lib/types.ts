@@ -50,6 +50,10 @@ export interface MemberView {
 }
 export interface CrewView {
   crew: string; name: string; kind: StoreKind; me_manager: boolean; members: MemberView[]; differences: Difference[]; invite_link: string | null;
+  /** Not in the contract yet: who set the crew up (the owner of its storage). Without it the window names no owner. */
+  created_by?: string | null;
+  /** Not in the contract yet: the crew's storage cannot be reached right now (spec 10.2). */
+  offline?: boolean;
 }
 export type UpdateMode = 'automatic' | 'tell_me' | 'off';
 /** The app's own update state (not part of the backend contract): see src-tauri/src/updates.rs. */

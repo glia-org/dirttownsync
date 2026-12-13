@@ -26,22 +26,24 @@ export function bySite(worlds: WorldView[]): { site: string; title: string; worl
 export function isCopy(w: WorldView): boolean { return !!(w as WorldX).copy_of; }
 
 /** The short stamp, with detail text kept apart (amendments: stamps). */
-export function chipOf(w: WorldView): Chip {
+export function chipOf(w: WorldView, offline = false): Chip {
   const s = w.state;
   const copy = (w as WorldX).copy_of;
   if (copy && s.kind === 'up_to_date') return { k: 'ok', icon: 'check', text: t('Kept as a copy') };
   switch (s.kind) {
     case 'up_to_date': return { k: 'ok', icon: 'check', text: t('Up to date') };
     case 'only_here': return { k: 'local', icon: 'pc', text: t('Only on this PC') };
-    case 'sending': return { k: 'sync', icon: 'up', text: t('Sending'), p: fmtPercent(s.fraction), detail: t('Sending your save · {p} %', { p: fmtPercent(s.fraction) }) };
+    case 'sending':
+      if (offline) return { k: 'wait', icon: 'pcoff', text: t('Waiting for the connection') };
+      return { k: 'sync', icon: 'up', text: t('Sending'), p: fmtPercent(s.fraction), detail: t('Sending your save · {p} %', { p: fmtPercent(s.fraction) }) };
     case 'receiving':
       if (s.fraction <= 0) return { k: 'sync', icon: 'down', text: t('Arriving'), detail: t('Waiting to receive') };
       return { k: 'sync', icon: 'down', text: t('Arriving'), p: fmtPercent(s.fraction), arriving: true, detail: t('Receiving {n}’s save · {p} %', { n: s.from, p: fmtPercent(s.fraction) }) };
     case 'waiting_for_game':
       return { k: 'wait', icon: 'clock', text: t('Waiting'), detail: t('New save from {n} · arrives when the game closes', { n: s.from }) };
     case 'cant_place':
-      return { k: 'wait', icon: 'clock', text: t('Waiting'), detail: s.needs_update ? t('Newer save waits for a game update') : t('Newer save can’t be placed yet') };
-    case 'you_are_playing': return { k: 'you', icon: 'pad', text: t('You’re playing'), detail: w.shared ? undefined : t('only on this PC') };
+      return { k: 'wait', icon: 'clock', text: t('Waiting'), detail: s.needs_update ? t('Newer save waits for a game update') : t('Newer save can’t be added to the game yet') };
+    case 'you_are_playing': return { k: 'you', icon: 'pad', text: t('You’re playing') };
     case 'playing': return { k: 'play', icon: 'pad', text: t('In use'), live: true, detail: t('{n} is playing', { n: s.name }) };
     case 'stopped_responding': return { k: 'stale', icon: 'pcoff', text: t('Stopped responding'), detail: t('{n}’s PC stopped responding', { n: s.name }) };
     case 'deleted_in_game':
@@ -60,7 +62,7 @@ export function metaText(w: WorldView, me: string): string {
   const when = at ? fmtAgo(at) : '';
   const s = w.state;
   const play = w.play_ticks ? fmtPlay(w.play_ticks) : '';
-  if (s.kind === 'playing') return [t('Playing now: {who}', { who: whoText(lp, me) }), t('last save arrived {t}', { t: when })].join(' · ');
+  if (s.kind === 'playing') return [t('Playing now: {who}', { who: whoText(lp, me, true, false) }), t('last save arrived {t}', { t: when })].join(' · ');
   if (s.kind === 'stopped_responding') return [t('{n}’s last save arrived {t}', { n: s.name, t: when }), play].filter(Boolean).join(' · ');
   return [t('Last played {t}', { t: when }), whoText(lp, me), play].filter(Boolean).join(' · ');
 }

@@ -23,10 +23,10 @@
 
 {#if ui.app}
   <div class="win app cx allin {ui.dark ? 'dark' : ''} {wclass()}" id="app" style="--fs:14px">
-    <TitleBar />
-    <div class="body">
+    <TitleBar inert={!!ui.dialog} />
+    <div class="body" inert={!!ui.dialog}>
       <Nav />
-      <main class="content" id="content">
+      <main class="content" id="content" tabindex="-1">
         {#if ui.page === 'home'}
           {#if noCrew()}<First />{:else}<Home />{/if}
         {:else if ui.page === 'detail'}

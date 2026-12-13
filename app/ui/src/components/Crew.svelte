@@ -1,7 +1,7 @@
 <script lang="ts">
   import { crewStorage, creatorName, fmtMB, fmtMinutes, fmtTime, minutesFrom, names, pcLabel } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
-  import { askDialog, copyInvite, crew, openSteam, ui } from '../lib/store.svelte';
+  import { askDialog, copyInvite, crew, inviteHowTo, openSteam, ui } from '../lib/store.svelte';
   import type { CrewView, Difference, MemberView } from '../lib/types';
   import Bars from './Bars.svelte';
   import Icon from './Icon.svelte';
@@ -54,7 +54,7 @@
   <div class="pagehead"><div class="grow"><Title text={c.name} />
     <div class="t-cap">{t('{c} members', { c: c.members.length })} · {worldsOf.length === 1 ? t('1 shared world') : t('{c} shared worlds', { c: worldsOf.length })} · {t('stored in {s}', { s: crewStorage(c, creator) })}</div></div></div>
   {#if app.crews.length > 1}
-    <div class="btns" style="margin-bottom:.8em">{#each app.crews as cr}<button class="btn" class:primary={cr.crew === c.crew} onclick={() => (ui.crewSel = cr.crew)}>{cr.name}</button>{/each}</div>
+    <div class="btns" style="margin-bottom:.8em">{#each app.crews as cr}<button class="btn" class:primary={cr.crew === c.crew} aria-pressed={cr.crew === c.crew} onclick={() => (ui.crewSel = cr.crew)}>{cr.name}</button>{/each}</div>
   {/if}
   <Bars localOnly />
 
@@ -71,17 +71,17 @@
 
   <div class="section"><h3>{t('Members')}</h3>
     <p class="t-cap" style="margin:-.2em 0 .5em">{c.me_manager ? t('Managers can remove members, make a new invite link and make others managers.') : t('Managed by {names}. Ask them to remove a member or make a new invite link.', { names: names(managers.map((m) => m.name)) })}</p>
-    {#if drive && c.me_manager}<p class="t-cap" style="margin:-.2em 0 .5em">{t('With OneDrive, a single member can’t be removed. Make a new link instead: everyone else opens it once to stay in the crew.')}</p>{/if}
+    {#if drive && c.me_manager}<p class="t-cap" style="margin:-.2em 0 .5em">{t('With OneDrive, a single member can’t be removed. Make a new link instead: everyone else pastes it in the app once to stay in the crew.')}</p>{/if}
     <div class="members">
       {#each c.members as m, i (m.device)}
         <div class="member"><span class="avatar" style="background:{colors[i % colors.length]}">{m.name[0]}<span class="pres {pres(m)}"></span></span>
           <div class="grow"><b>{m.is_me ? t('You ({n})', { n: m.name }) : m.name}</b>{#if m.manager}{' '}<span class="badge">{t('Manager')}</span>{/if}<div class="t-cap">{seen(m)} · {m.is_me ? t('This PC') : pcLabel(m.platform)}</div></div>
-          <div class="t-cap mcol">{t('Game {v}', { v: (m.game_version ?? '') + (m.update_waiting ? ' · ' + t('update waiting in Steam') : '') })}<br>{t('Mods: {m}', { m: mods(m) })}</div>
+          <div class="t-cap mcol">{t('Game version {v}', { v: (m.game_version ?? '') + (m.update_waiting ? ' · ' + t('update waiting in Steam') : '') })}<br>{t('Mods: {m}', { m: mods(m) })}</div>
           {#if c.me_manager && !drive}
             <span class="mact">
-              {#if !m.manager}<button class="btn subtle" onclick={() => askDialog({ kind: 'make_manager', crew: c.crew, device: m.device })}><Icon name="manager" />{t('Make manager…')}</button>{/if}
-              {#if !m.is_me}<button class="btn subtle" onclick={() => askDialog({ kind: 'remove', crew: c.crew, device: m.device })}><Icon name="personx" />{t('Remove…')}</button>
-              {:else if m.manager && managers.length > 1}<button class="btn subtle" onclick={() => askDialog({ kind: 'step_down', crew: c.crew })}>{t('Step down…')}</button>{/if}
+              {#if !m.manager}<button class="btn" onclick={() => askDialog({ kind: 'make_manager', crew: c.crew, device: m.device })}><Icon name="manager" />{t('Make manager…')}</button>{/if}
+              {#if !m.is_me}<button class="btn" onclick={() => askDialog({ kind: 'remove', crew: c.crew, device: m.device })}><Icon name="personx" />{t('Remove…')}</button>
+              {:else if m.manager && managers.length > 1}<button class="btn" onclick={() => askDialog({ kind: 'step_down', crew: c.crew })}><Icon name="signout" />{t('Step down…')}</button>{/if}
             </span>
           {/if}
         </div>
@@ -89,14 +89,19 @@
     </div>
     <p class="t-cap" style="margin-top:.5em">{t('Green: online. Purple: playing a crew world. Grey: offline.')}</p></div>
 
-  {#if c.me_manager && c.invite_link}
-    <div class="section"><h3>{t('Invite friends')}</h3><div class="card"><div class="field"><div class="invite" id="invite-text">{mask(c.invite_link)}</div>
-      <button class="btn primary" onclick={() => copyInvite(c.invite_link)}><Icon name="copy" />{t('Copy invite')}</button></div>
-      <p class="t-cap" style="margin-top:.6em">{t('Paste it in your Discord or Steam chat; friends need no account. Anyone with this link can join and play the crew’s worlds.')}</p>
-      <div class="btns" style="margin-top:.4em"><button class="btn" onclick={() => askDialog({ kind: 'renew', crew: c.crew })}><Icon name="renew" />{t('Make a new link…')}</button><span class="t-cap">{drive ? t('With OneDrive, everyone has to open the new link once.') : t('Only the link changes; members stay connected.')}</span></div></div></div>
+  {#if c.me_manager}
+    <div class="section"><h3>{t('Invite friends')}</h3><div class="card">
+      {#if c.invite_link}
+        <div class="field"><div class="invite" id="invite-text">{mask(c.invite_link)}</div>
+          <button class="btn primary" onclick={() => copyInvite(c.invite_link)}><Icon name="copy" />{t('Copy invite')}</button></div>
+        <p class="t-cap" style="margin-top:.6em">{inviteHowTo()} {t('Anyone with this link can join and play the crew’s worlds.')}</p>
+      {:else}
+        <p class="t-cap">{t('Only the manager who made the current link can show it. Make a new link to get one you can copy.')}</p>
+      {/if}
+      <div class="btns" style="margin-top:.4em"><button class="btn" onclick={() => askDialog({ kind: 'renew', crew: c.crew })}><Icon name="renew" />{t('Make a new link…')}</button><span class="t-cap">{drive ? t('With OneDrive, everyone has to paste the new link in the app once.') : t('Only the link changes; members stay connected.')}</span></div></div></div>
   {/if}
 
   <div class="section"><h3>{t('Where the worlds are stored')}</h3><div class="setrow"><Icon name={drive || c.kind === 'folder' ? 'folder' : 'cloud'} /><div class="grow"><b>{crewStorage(c, creator)}</b><div class="desc">{t('{u} used', { u: fmtMB(used) })} · {c.kind === 'cloudflare' ? t('free plan') : t('in its own folder')} · {t('each world keeps its last 5 versions here')}</div></div>
-    <span class="t-cap">{c.members.find((m) => m.is_me)?.name === creator ? t('Set up by you') : t('Set up by {n}', { n: creator })}</span></div></div>
+    {#if creator}<span class="t-cap">{c.members.find((m) => m.is_me)?.name === creator ? t('Set up by you') : t('Set up by {n}', { n: creator })}</span>{/if}</div></div>
 </div>
 {/if}

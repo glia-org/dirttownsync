@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { fmtAgo, fmtDay, fmtPlay, fmtWhen, gameRowParts, gameWords, versionWho, whoText } from '../lib/format';
+  import { fmtAgo, fmtDay, fmtPlay, fmtWhen, gameRowParts, gameWords, versionHosted, versionWho, whoText } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
-  import { askDialog, back, closeBar, copyOf, crew, go, me, openSteam, rename, selected, share, ui, useSplit, crewOf } from '../lib/store.svelte';
+  import { askDialog, back, closeBar, copyOf, crew, go, kbd, me, openSteam, rename, selected, share, ui, useSplit, crewOf } from '../lib/store.svelte';
   import { chipOf, capFirst, shortName } from '../lib/world';
   import type { Difference } from '../lib/types';
   import Bars from './Bars.svelte';
@@ -12,13 +12,19 @@
   const w = $derived(selected());
   const app = $derived(ui.app!);
   const gw = $derived(gameWords(app));
-  const chip = $derived(w ? chipOf(w) : null);
   const c = $derived(w ? crewOf(w) : undefined);
+  const chip = $derived(w ? chipOf(w, !!c?.offline) : null);
+  /** Not in the game yet: still arriving, or waiting for the game to close or to be updated. */
+  const notInGame = $derived(!!w && ['receiving', 'waiting_for_game', 'cant_place'].includes(w.state.kind));
   const cp = $derived(w ? copyOf(w) : undefined);
   const restored = $derived(w ? ui.bars.find((b) => b.kind === 'restored' && b.world === w.world) : undefined);
   const heading = $derived(app.game.language === 'en' ? 'SITE' : 'BAUSTELLE');
   let draft = $state('');
   let sharePick = $state('');
+  const pick = $derived(sharePick || app.crews[0]?.crew || '');
+  let head: HTMLElement | undefined = $state();
+  // Opened with the keyboard on its own page: the title takes the focus, so the next Tab is inside the details.
+  $effect(() => { if (!inSplit && head && kbd.last) head.focus({ preventScroll: true }); });
   $effect(() => { if (ui.rename && w) draft = w.name_is_suggested ? '' : w.name; });
   const modWarn = (name: string) => w?.warnings.find((d) => (d.kind === 'missing_mod' || d.kind === 'other_mod_version') && d.mod_name === name);
   const oldGame = $derived(w?.warnings.find((d) => d.kind === 'older_game'));
@@ -49,7 +55,7 @@
   {:else if playBy && !inSplit}
     <div class="infobar play"><Icon name="pad" /><div class="ib-text"><b>{t('{n} is playing this world', { n: playBy.name })}</b><br><span class="muted">{t('If you open it too, there will be two versions and the crew has to pick one. Join that game, or wait until {n} is done.', { n: playBy.name })}</span></div></div>
   {:else if w.state.kind === 'stopped_responding' && !inSplit}
-    <div class="infobar warn"><Icon name="pcoff" /><div class="ib-text"><b>{t('{n}’s PC stopped responding', { n: w.state.name })}</b></div><button class="btn primary" onclick={() => askDialog({ kind: 'takeover', world: w.world })}>{t('Take over…')}</button></div>
+    <div class="infobar warn"><Icon name="pcoff" /><div class="ib-text"><b>{t('{n}’s PC stopped responding', { n: w.state.name })}</b></div><button class="btn primary" onclick={() => askDialog({ kind: 'takeover', world: w.world })}><Icon name="hand" />{t('Take over…')}</button></div>
   {/if}
 
   {#each w.warnings as d}{@render warn(d)}{/each}
@@ -64,7 +70,7 @@
     </div>
     <p class="t-cap">{t('Only for this app and your crew. The game itself shows no names.')}</p>
   {:else}
-    <div class="dhead"><h2 class={w.name ? '' : 'placeholder'}>{w.name || t('Name this world')}</h2>
+    <div class="dhead"><h2 class={w.name ? '' : 'placeholder'} tabindex="-1" bind:this={head}>{w.name || t('Name this world')}</h2>
       <button class="btn" onclick={() => (ui.rename = true)}><Icon name="pencil" />{t('Rename')}</button></div>
     {#if w.name_is_suggested && w.name}<div class="t-cap">{t('Suggested name · choose Rename to change it')}</div>{/if}
   {/if}
@@ -77,15 +83,22 @@
     <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('Added the version of {d} as a new save.', { d: fmtDay(restored.date) })}</b><br>{t('In the game: {s} → {load} → the row “{row}”. Your current world is unchanged.', { s: w.site_title, load: gw.load, row: gameRowParts(w).join(' · ') })}</div><button class="btn subtle" aria-label={t('Close')} onclick={() => closeBar(restored.id)}><Icon name="close" /></button></div>
   {/if}
 
+  {#if w.state.kind === 'two_versions'}
+    <div class="card"><div class="btns" style="justify-content:space-between"><div style="flex:1;min-width:14em"><b>{t('Two versions')}</b><div class="t-cap">{t('Anyone in the crew can choose which one continues; the other is kept.')}</div></div>
+      <button class="btn primary" onclick={() => { ui.sel = w.world; ui.page = 'fork'; }}>{t('Choose a version')}</button></div></div>
+  {/if}
+
   {#if cp}
     <div class="card"><div class="btns" style="justify-content:space-between"><div style="flex:1;min-width:14em"><b>{t('The crew chose the other version')}</b><div class="t-cap">{t('This is {n}’s version, kept as a copy. Anyone in the crew can still make it the one that continues.', { n: cp.by })}</div></div>
       <button class="btn" onclick={() => askDialog({ kind: 'fork_switch', world: w.world })}><Icon name="fork" />{t('Continue with this version instead…')}</button></div></div>
   {/if}
 
   {#if gone}
-    <div class="card"><div class="btns" style="justify-content:space-between"><div style="flex:1;min-width:14em"><b>{t('Deleted in the game')}</b>
+    <div class="card"><div class="btns" style="justify-content:space-between"><div style="flex:1;min-width:14em"><b>{t('Deleted in game')}</b>
       <div class="t-cap">{#if w.shared}{t('This world comes back with the crew’s next save. “Play this version again” brings it back now.')}{:else if w.versions.length}{t('The save is gone from the game, but the world stays in this list. “Play this version again” brings an earlier one back.')}{:else}{t('The save is gone from the game, and no earlier version is left to play again.')}{/if}</div></div>
       <button class="btn" onclick={() => askDialog({ kind: 'remove_world', world: w.world })}><Icon name="trash" />{t('Remove from list…')}</button></div></div>
+  {:else if notInGame}
+    <div class="card"><div class="gamehint"><Icon name="map" /><div><b>{t('Not in your game yet')}</b>{#if chip.detail}<div class="t-cap">{chip.detail}</div>{/if}</div></div></div>
   {:else}
   <div class="card"><div class="gamehint"><Icon name="map" /><div>
     <div class="t-cap">{t('Find it in the game')}</div>
@@ -102,12 +115,13 @@
   {#if !(gone && !w.shared)}
   {#if app.crews.length}
     {#if w.shared && c}
-      <div class="card"><div class="btns" style="justify-content:space-between"><div style="flex:1;min-width:14em"><b>{t('Shared with {c}', { c: c.name })}</b><div class="t-cap">{t('After each save, friends get the newest version.')}</div></div>
-        {#if !cp}<button class="btn" onclick={() => askDialog({ kind: 'unshare', world: w.world })}>{t('Stop sharing')}</button>{/if}</div></div>
+      <div class="card"><div class="btns" style="justify-content:space-between"><div style="flex:1;min-width:14em"><b>{t('Shared with {c}', { c: c.name })}</b><div class="t-cap">{t('After each save, friends get the newest version within 5 minutes.')}</div></div>
+        {#if !cp}<button class="btn" onclick={() => askDialog({ kind: 'unshare', world: w.world })}><Icon name="prohibit" />{t('Stop sharing…')}</button>{/if}</div></div>
     {:else}
-      <div class="card"><div class="btns" style="justify-content:space-between"><div style="flex:1;min-width:14em"><b>{t('Only on this PC')}</b><div class="t-cap">{t('Share it so friends can continue it. They get the newest version after each save.')}</div></div>
-        {#if app.crews.length > 1}<select class="langsel" bind:value={sharePick} aria-label={t('Crew')}>{#each app.crews as cr}<option value={cr.crew}>{cr.name}</option>{/each}</select>{/if}
-        <button class="btn primary" onclick={() => share(w.world, sharePick || app.crews[0].crew)}><Icon name="share" />{t('Share with crew')}</button></div></div>
+      <div class="card"><div class="btns" style="justify-content:space-between"><div style="flex:1;min-width:14em"><b>{t('Only on this PC')}</b><div class="t-cap">{t('Share it so friends can continue it. After each save, they get the newest version within 5 minutes.')}</div></div>
+        <div class="sharebox">
+          {#if app.crews.length > 1}<label class="t-cap" for="share-crew">{t('Crew')}</label><select id="share-crew" class="langsel" value={pick} onchange={(e) => (sharePick = e.currentTarget.value)}>{#each app.crews as cr}<option value={cr.crew}>{cr.name}</option>{/each}</select>{/if}
+          <button class="btn primary" onclick={() => share(w.world, pick)}><Icon name="share" />{t('Share with crew')}</button></div></div></div>
     {/if}
   {:else}
     <div class="card"><b>{t('Only on this PC')}</b><div class="t-cap">{t('Create or join a crew to share it with friends.')}</div></div>
@@ -123,6 +137,7 @@
       <dt>{t('Play time')}</dt><dd>{fmtPlay(w.play_ticks)}</dd>
       <dt>{t('Game version')}</dt><dd>{w.game_version ?? ''}{#if oldGame && oldGame.kind === 'older_game'}{' '}<span class="chip k-wait"><Icon name="warn" />{t('this PC has {v}', { v: oldGame.has })}</span>{/if}</dd>
       <dt>{t('Mods')}</dt><dd><div class="modchips">
+        {#if w.mods.length === 0}–{/if}
         {#each w.mods as m}
           {@const mw = modWarn(m.name)}
           {#if mw && mw.kind === 'missing_mod'}<span class="mod" style="color:var(--wait)"><Icon name="warn" />{m.name} · {t('missing here')}</span>
@@ -137,8 +152,8 @@
     <div class="card" style="padding-top:.2em;padding-bottom:.2em"><div class="hist">
       {#each w.versions as v (v.id)}
         <div class="hrow"><div><span class="hwhen">{fmtWhen(v.at)}</span> <span class="where">{#if v.on_this_pc}<span>{t('On this PC')}</span>{/if}{#if v.in_crew}<span>{t('In the crew')}</span>{/if}</span></div>
-          <div class="hmeta">{versionWho(v, me())} · {t('play time {p}', { p: fmtPlay(v.play_ticks) })}</div>
-          <div class="hact">{#if v.current}<span class="t-cap">{t('Current')}</span>{:else}<button class="btn" onclick={() => askDialog({ kind: 'restore', world: w.world, version: v.id })}><Icon name="restore" />{t('Play this version again')}</button>{/if}</div></div>
+          <div class="hmeta">{versionWho(v, me(), versionHosted(v, w.last_played))} · {t('play time {p}', { p: fmtPlay(v.play_ticks) })}</div>
+          <div class="hact">{#if v.current}<span class="t-cap">{t('Current')}</span>{:else}<button class="btn" onclick={() => askDialog({ kind: 'restore', world: w.world, version: v.id })}><Icon name="restore" />{t('Play this version again…')}</button>{/if}</div></div>
       {/each}</div></div></div>
   {/if}
 {/if}

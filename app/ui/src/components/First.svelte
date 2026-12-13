@@ -9,6 +9,7 @@
   let { crewTab = false }: { crewTab?: boolean } = $props();
   const app = $derived(ui.app!);
   const sites = $derived(new Set(app.worlds.map((w) => w.site)).size);
+  const counts = $derived(`${app.worlds.length === 1 ? t('1 world') : t('{c} worlds', { c: app.worlds.length })} ${sites === 1 ? t('on 1 site') : t('on {k} sites', { k: sites })}`);
 </script>
 
 <div class="page">
@@ -16,16 +17,16 @@
   <Bars />
   {#if app.game.found}
     <div class="card"><div class="found"><Icon name="checkc" />{t('Dirt Town {v} found', { v: app.game.version ?? '' })}</div>
-      <div class="t-cap" style="margin-top:.2em">{t('Steam account {a}', { a: app.game.account_id ?? '' })} · {app.worlds.length ? t('{c} worlds on {k} sites', { c: app.worlds.length, k: sites }) : t('no saves yet')}</div></div>
+      <div class="t-cap" style="margin-top:.2em">{t('Steam account {a}', { a: app.game.account_id ?? '' })} · {app.worlds.length ? counts : t('no saves yet')}</div></div>
   {:else}
-    <div class="card"><div class="found"><Icon name="warn" />{t('Dirt Town wasn’t found on this PC.')}</div><div class="t-cap" style="margin-top:.2em">{t('Start the game once, or choose its save folder.')}</div></div>
+    <div class="card"><div class="found warn"><Icon name="warn" />{t('Dirt Town wasn’t found on this PC.')}</div><div class="t-cap" style="margin-top:.2em">{t('Start the game once, then open this app again.')}</div></div>
   {/if}
   <div class="section"><h3>{t('Play your worlds with friends')}</h3><p class="muted">{t('A crew is a group of friends who share worlds: whoever played last sends the world, and everyone else can continue it.')}</p>
     <div class="twocol stack-mid">
-      <div class="card"><b>{t('Start a crew')}</b><p class="t-cap">{t('You choose where the worlds are stored. Your friends need nothing but your invite link.')}</p>
+      <div class="card"><b>{t('Create a crew')}</b><p class="t-cap">{t('You choose where the worlds are stored. Your friends need the app and your invite link, no account.')}</p>
         <div class="btns" style="margin-top:.7em"><button class="btn primary" onclick={startCreate}><Icon name="plus" />{t('Create a crew')}</button></div></div>
-      <div class="card"><b>{t('Join a friend’s crew')}</b><p class="t-cap">{t('Opened the link and nothing happened? Paste it here.')}</p>
-        <div class="field" style="margin-top:.7em"><input class="input" id="paste-invite" bind:value={ui.pasteLink} placeholder={t('Paste the invite link')} aria-label={t('Invite link')} onkeydown={(e) => { if (e.key === 'Enter') void startJoin(ui.pasteLink); }} /><button class="btn" onclick={() => startJoin(ui.pasteLink)}>{t('Join')}</button></div>
+      <div class="card"><b>{t('Join a friend’s crew')}</b><p class="t-cap">{t('Got an invite link from a friend? Paste it here.')}</p>
+        <div class="field" style="margin-top:.7em"><input class="input" id="paste-invite" bind:value={ui.pasteLink} placeholder={t('Paste the invite link')} aria-label={t('Invite link')} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void startJoin(ui.pasteLink); } }} /><button class="btn" onclick={() => startJoin(ui.pasteLink)}>{t('Join…')}</button></div>
         {#if ui.joinError}<div class="err-text">{ui.joinError}</div>{/if}</div>
     </div></div>
   {#if !crewTab}

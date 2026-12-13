@@ -171,6 +171,13 @@ export function scenario(show: string): { state: AppState; ui: UiPatch } {
     }
     case 'deleted-remove': s = baseState(); pick(s, ['w-sand', 'w-solo', 'w-gone', 'w-road']); w(s, 'w-road').state = { kind: 'up_to_date' }; ui.sel = 'w-gone'; ui.dialog = { kind: 'remove_world', world: 'w-gone' }; break;
     case 'settings': ui.page = 'settings'; break;
+    case 'nogame': s = firstStart(s); s.game.found = false; s.game.version = null; s.game.account_id = null; s.game.saves_folder = null; s.worlds = []; break;
+    case 'nogame-settings': s.game.found = false; s.game.version = null; s.game.account_id = null; s.game.saves_folder = null; ui.page = 'settings'; break;
+    // a second manager: the invite link was made on another PC, so this one has none to show
+    case 'crew-manager2': s.crews[0].invite_link = null; ui.page = 'crew'; break;
+    // the crew's storage cannot be reached (spec 10.2); needs `offline` from the backend
+    case 'offline': s.crews[0].offline = true; w(s, 'w-sand').state = { kind: 'sending', fraction: 0.4 }; w(s, 'w-river').state = { kind: 'up_to_date' }; ui.sel = 'w-sand'; break;
+    case 'detail-fork': forkRiver(s); ui.page = 'detail'; ui.sel = 'w-river'; break;
     case 'all': s = baseState(); break;
     default: break;
   }

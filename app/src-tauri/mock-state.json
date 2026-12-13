@@ -719,6 +719,7 @@
    "crew": "sunday-diggers",
    "name": "Sunday Diggers",
    "kind": "cloudflare",
+   "created_by": "Paul",
    "me_manager": true,
    "members": [
     {

@@ -32,10 +32,10 @@ export function fmtShortDay(iso: string): string {
   return `${d.getDate()}${NB}${MON_EN[d.getMonth()]}`;
 }
 export function fmtTime(iso: string): string { const d = new Date(iso); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; }
-/** "Today 11:18" / "Sat 12 Dec, 21:40" */
+/** "Today, 11:18" / "Sat 12 Dec, 21:40" */
 export function fmtWhen(iso: string): string {
   const d = new Date(iso);
-  if (dayDiff(new Date(now()), d) === 0) return `${i18n.lang === 'de' ? 'Heute' : 'Today'} ${fmtTime(iso)}`;
+  if (dayDiff(new Date(now()), d) === 0) return `${i18n.lang === 'de' ? 'Heute' : 'Today'}, ${fmtTime(iso)}`;
   return `${fmtDay(iso)}, ${fmtTime(iso)}`;
 }
 /** "11 h ago", "yesterday", "3 days ago" */
@@ -71,18 +71,22 @@ export function fmtMB(bytes: number): string {
 // ------------------------------------------------------------------ people
 
 /** "You, with Anna and Ben" / "Anna hosted, with you" / "Du, mit Anna und Ben". */
-export function whoText(p: Played | null, me: string, withNames = true): string {
+export function whoText(p: Played | null, me: string, withNames = true, showHost = true): string {
   if (!p) return '';
   const de = i18n.lang === 'de';
   const isMe = (n: string) => n === me;
   const by = isMe(p.by) ? (de ? 'Du' : 'You') : p.by;
   const others = withNames ? p.with.map((n) => (isMe(n) ? (de ? 'dir' : 'you') : n)) : [];
-  const host = p.hosted ? (de ? ' hat gehostet' : ' hosted') : '';
+  const host = p.hosted && showHost ? (de ? ' hat gehostet' : ' hosted') : '';
   const w = others.length ? (de ? ', mit ' : ', with ') + joinNames(others) : '';
   return by + host + w;
 }
 export function versionWho(v: { by: string | null; with: string[] }, me: string, hosted = false): string {
   return whoText({ at: '', by: v.by ?? '', with: v.with, hosted }, me);
+}
+/** Whether this save was made by the PC that hosted: versions don't carry it, the last play of the world does. */
+export function versionHosted(v: { at: string; by: string | null }, last: Played | null): boolean {
+  return !!last && last.hosted && last.at === v.at && last.by === v.by;
 }
 
 export function names(list: string[]): string { return joinNames(list); }
@@ -102,15 +106,16 @@ export function gameRowText(w: WorldView): string { return gameRowParts(w).join(
 // ------------------------------------------------------------------ crew storage names
 
 export function crewStorage(c: CrewView, owner: string): string {
-  const kinds: Partial<Record<StoreKind, string>> = {
-    cloudflare: '{n}’s Cloudflare account', one_drive: '{n}’s OneDrive', dropbox: '{n}’s Dropbox', google_drive: '{n}’s Google Drive'
+  const kinds: Partial<Record<StoreKind, [string, string]>> = {
+    cloudflare: ['{n}’s Cloudflare account', 'the crew’s Cloudflare account'], one_drive: ['{n}’s OneDrive', 'the crew’s OneDrive'],
+    dropbox: ['{n}’s Dropbox', 'the crew’s Dropbox'], google_drive: ['{n}’s Google Drive', 'the crew’s Google Drive']
   };
   const k = kinds[c.kind];
-  return k ? t(k, { n: owner }) : t('a folder');
+  return k ? (owner ? t(k[0], { n: owner }) : t(k[1])) : t('a folder');
 }
-/** Who set the crew up: a manager that is not "me" first; else the first manager. */
+/** Who set the crew up, when the backend says. The managers change over time, so no manager is taken for the owner. */
 export function creatorName(c: CrewView): string {
-  return (c.members.find((m) => m.manager) ?? c.members[0])?.name ?? '';
+  return c.created_by ?? '';
 }
 
 export function worldTitle(w: WorldView): string { return w.name; }

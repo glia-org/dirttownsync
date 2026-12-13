@@ -15,8 +15,9 @@
   const copyName = (n: string) => t('{w} ({n}’s copy)', { w: w?.name ?? '', n });
   const withText = (id: string, by: string) => {
     const v = ver(id);
-    if (!v || !v.with.length) return t('hosted by {n}', { n: by });
-    return (i18n.lang === 'de' ? 'mit ' : 'with ') + names(v.with.map((n) => (n === me() ? (i18n.lang === 'de' ? 'dir' : 'you') : n)));
+    const host = t('hosted by {n}', { n: by });
+    if (!v || !v.with.length) return host;
+    return host + (i18n.lang === 'de' ? ', mit ' : ', with ') + names(v.with.map((n) => (n === me() ? (i18n.lang === 'de' ? 'dir' : 'you') : n)));
   };
 </script>
 
@@ -30,9 +31,9 @@
     {#each heads as h, i (h.id)}
       {@const v = ver(h.id)}
       <div class="forkcard"><div class="who"><span class="avatar" style="background:{colors[i % colors.length]}">{h.by[0]}</span><div><b>{t('{n}’s version', { n: h.by })}</b><div class="t-cap">{withText(h.id, h.by)}</div></div></div>
-        <dl class="facts"><dt>{t('Saved')}</dt><dd>{fmtWhen(h.at)}</dd><dt>{t('Play time')}</dt><dd>{fmtPlay(h.play_ticks)}{#if base}{' '}(+{fmtPlay(h.play_ticks - base.play_ticks)}){/if}</dd><dt>{t('Game')}</dt><dd>{w.game_version ?? ''}</dd><dt>{t('Mods')}</dt><dd>{w.mods.map((m) => m.name).join(', ')}</dd></dl>
+        <dl class="facts"><dt>{t('Saved')}</dt><dd>{fmtWhen(h.at)}</dd><dt>{t('Play time')}</dt><dd>{fmtPlay(h.play_ticks)}{#if base}{' '}(+{fmtPlay(h.play_ticks - base.play_ticks)}){/if}</dd><dt>{t('Game version')}</dt><dd>{w.game_version ?? ''}</dd><dt>{t('Mods')}</dt><dd>{w.mods.map((m) => m.name).join(', ') || '–'}</dd></dl>
         <p class="t-cap">{t('{n}’s version is kept as “{c}”.', { n: heads.find((x) => x.id !== h.id)?.by ?? '', c: copyName(heads.find((x) => x.id !== h.id)?.by ?? '') })}</p>
-        <button class="btn primary" onclick={() => chooseHead(w.world, h.id)}>{t('Continue with {n}’s', { n: h.by })}</button></div>
+        <button class="btn primary" onclick={() => chooseHead(w.world, h.id)}>{t('Continue with {n}’s version', { n: h.by })}</button></div>
     {/each}
   </div>
 </div>

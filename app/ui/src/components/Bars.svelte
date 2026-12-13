@@ -11,7 +11,11 @@
   const app = $derived(ui.app!);
   const load = $derived(gameWords(app).load);
   const joinedCrew = $derived(ui.joined ? app.crews.find((c) => c.crew === ui.joined!.crew) : undefined);
-  const receiving = $derived(worlds().filter((w) => w.crew === ui.joined?.crew && w.state.kind === 'receiving').length);
+  const joinedWorlds = $derived(worlds().filter((w) => w.crew === ui.joined?.crew));
+  const receiving = $derived(joinedWorlds.filter((w) => w.state.kind === 'receiving').length);
+  /** Still on its way: some world is arriving, or the crew's worlds are not listed yet. */
+  const gettingWorlds = $derived(!!ui.joined && ui.joined.total > 0 && (receiving > 0 || joinedWorlds.length === 0));
+  const offline = $derived(app.crews.some((c) => c.offline));
   const joinedSites = $derived([...new Set(worlds().filter((w) => w.crew === ui.joined?.crew).map((w) => w.site_title))]);
 
   function dismiss(n: Notice) { void api.dismissNotice(n.id); }
@@ -37,9 +41,13 @@
   {:else if b.kind === 'fork_switched'}
     <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('The crew now continues with {n}’s version.', { n: b.by })}</b><br><span class="muted">{t('The version you left is kept as a copy too, so nothing is lost.')}</span></div>{@render close(() => closeBar(b.id))}</div>
   {:else if b.kind === 'removed_member'}
-    <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('{n} is no longer in the crew.', { n: b.name })}</b><br><span class="muted">{t('{n}’s PC can’t send or receive the crew’s worlds any more. Worlds already on it stay there.', { n: b.name })}</span></div>{@render close(() => closeBar(b.id))}</div>
+    <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('{n} is no longer in the crew.', { n: b.name })}</b><br><span class="muted">{t('{n}’s PC can’t send or receive the crew’s worlds any more. Worlds already on it stay there.', { n: b.name })}</span><br><span class="muted">{t('The invite link changed. The new one is on the Crew page.')}</span></div>{@render close(() => closeBar(b.id))}</div>
   {:else if b.kind === 'renewed'}
-    <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('New invite link made.')}</b><br><span class="muted">{app.crews.find((c) => c.crew === b.crew)?.kind === 'cloudflare' || app.crews.find((c) => c.crew === b.crew)?.kind === 'folder' ? t('The old link no longer works. Everyone who already joined stays in the crew.') : t('Send it to everyone in the crew: each of them opens it once to keep sharing.')}</span></div>{@render close(() => closeBar(b.id))}</div>
+    <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('New invite link made.')}</b><br><span class="muted">{app.crews.find((c) => c.crew === b.crew)?.kind === 'cloudflare' || app.crews.find((c) => c.crew === b.crew)?.kind === 'folder' ? t('The old link no longer works. Everyone who already joined stays in the crew.') : t('Send it to everyone in the crew: each of them pastes it in the app once to keep sharing.')}</span></div>{@render close(() => closeBar(b.id))}</div>
+  {:else if b.kind === 'left'}
+    <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('You left {crew}.', { crew: b.crew })}</b><br><span class="muted">{t('The worlds stay in your game. To come back, you need a new invite link.')}</span></div>{@render close(() => closeBar(b.id))}</div>
+  {:else if b.kind === 'stepped_down'}
+    <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('You no longer manage {crew}.', { crew: b.crew })}</b><br><span class="muted">{t('You can no longer remove members or make a new invite link.')}</span></div>{@render close(() => closeBar(b.id))}</div>
   {:else if b.kind === 'manager'}
     <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('{n} is now a manager.', { n: b.name })}</b><br><span class="muted">{t('{n} can now remove members, make a new invite link and make others managers.', { n: b.name })}</span></div>{@render close(() => closeBar(b.id))}</div>
   {/if}
@@ -51,19 +59,26 @@
   {@const u = ui.update}
   <div class="infobar info">
     {#if u.waiting}<span class="spin" aria-hidden="true"></span>{:else}<Icon name="renew" />{/if}
-    <div class="ib-text"><b>{t('Version {v} is ready.', { v: u.ready })}</b><br>
+    <div class="ib-text"><b>{t('Dirt Town Sync {v} is ready.', { v: u.ready })}</b><br>
       <span class="muted">{u.waiting ? t('The app restarts as soon as your shared world is closed and nothing is being sent or received.') : u.mode === 'automatic' ? t('It installs the next time the app starts, or right now.') : t('It installs when you restart the app.')}</span></div>
     {#if !u.waiting}<button class="btn primary" onclick={restartNow}>{t('Restart now')}</button>{/if}
     {@render close(() => (ui.updateBarClosed = u.ready))}
   </div>
 {/if}
 
+<!-- storage cannot be reached -->
+{#if offline}
+  <div class="infobar warn"><Icon name="pcoff" /><div class="ib-text"><b>{t('Can’t reach the crew’s storage.')}</b><br><span class="muted">{t('Your saves are sent as soon as the connection is back.')}</span></div></div>
+{/if}
+
 <!-- joined a crew -->
 {#if ui.joined && joinedCrew}
-  {#if receiving > 0}
+  {#if gettingWorlds}
     <div class="infobar info"><span class="spin" aria-hidden="true"></span><div class="ib-text"><b>{t('You joined {c}.', { c: joinedCrew.name })}</b> {t('Getting {c} worlds…', { c: ui.joined.total })}<br><span class="muted">{t('You can close this window; they keep arriving in the background.')}</span></div></div>
+  {:else if ui.joined.total === 0}
+    <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('You joined {c}.', { c: joinedCrew.name })}</b><br><span class="muted">{t('No worlds are shared yet. They appear here as soon as someone shares one.')}</span></div>{@render close(() => (ui.joined = null))}</div>
   {:else}
-    <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('All {c} worlds are in your game.', { c: ui.joined.total })}</b><br><span class="muted">{t('Find them in Dirt Town on {sites}, under {load}.', { sites: names(joinedSites), load })}</span></div>{@render close(() => (ui.joined = null))}</div>
+    <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('All {c} worlds are in your game.', { c: ui.joined.total })}</b><br><span class="muted">{joinedSites.length === 1 ? t('Find them in Dirt Town on the {site} site, under {load}.', { site: joinedSites[0], load }) : t('Find them in Dirt Town on the sites {sites}, under {load}.', { sites: names(joinedSites), load })}</span></div>{@render close(() => (ui.joined = null))}</div>
   {/if}
 {/if}
 
@@ -72,10 +87,10 @@
   {#if n.kind === 'new_game_started'}
     {@const nw = world(n.world)}
     <div class="infobar info"><Icon name="info" /><div class="ib-text"><b>{t('New {site} game started.', { site: nw?.site_title ?? '' })}</b>{#if n.earlier_world}{' '}{t('Your earlier world “{w}” is still under {load}.', { w: shortName(world(n.earlier_world)), load })}{/if}</div>
-      {#if n.earlier_world}<button class="btn" onclick={() => selectWorld(n.earlier_world!)}>{t('Show it')}</button>{/if}{@render close(() => dismiss(n))}</div>
+      {#if n.earlier_world}<button class="btn" onclick={() => selectWorld(n.earlier_world!)}>{t('Show world')}</button>{/if}{@render close(() => dismiss(n))}</div>
   {:else if n.kind === 'world_arrived'}
     {@const aw = world(n.world)}
-    <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('{w} arrived from {n}.', { w: aw?.name ?? '', n: n.from })}</b><br><span class="muted">{t('Find it in Dirt Town on {site}, under {load}.', { site: aw?.site_title ?? '', load })}</span></div><button class="btn" onclick={() => selectWorld(n.world)}>{t('Show world')}</button>{@render close(() => dismiss(n))}</div>
+    <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('{w} arrived from {n}.', { w: aw?.name ?? '', n: n.from })}</b><br><span class="muted">{t('Find it in Dirt Town on the {site} site, under {load}.', { site: aw?.site_title ?? '', load })}</span></div><button class="btn" onclick={() => selectWorld(n.world)}>{t('Show world')}</button>{@render close(() => dismiss(n))}</div>
   {:else if n.kind === 'mod_warning'}
     {@const mw = world(n.world)}
     {@const wd = mw?.warnings[0]}
@@ -83,7 +98,7 @@
   {:else if n.kind === 'removed'}
     <div class="infobar err"><Icon name="personx" /><div class="ib-text"><b>{t('You’re no longer in {crew}.', { crew: app.crews.find((c) => c.crew === n.crew)?.name ?? n.crew })}</b><br><span class="muted">{t('Worlds from the crew stay in your game. To come back, ask for a new invite.')}</span></div>{@render close(() => dismiss(n))}</div>
   {:else if n.kind === 'link_renewed'}
-    <div class="infobar warn"><Icon name="warn" /><div class="ib-text"><b>{t('{crew} has a new invite link.', { crew: app.crews.find((c) => c.crew === n.crew)?.name ?? n.crew })}</b><br><span class="muted">{t('Open or paste the new link to keep sharing.')}</span></div>{@render close(() => dismiss(n))}</div>
+    <div class="infobar warn"><Icon name="warn" /><div class="ib-text"><b>{t('{crew} has a new invite link.', { crew: app.crews.find((c) => c.crew === n.crew)?.name ?? n.crew })}</b><br><span class="muted">{t('Paste the new link in the app to keep sharing.')}</span></div>{@render close(() => dismiss(n))}</div>
   {/if}
 {/each}
 
@@ -96,7 +111,7 @@
 {#each stales as sw (sw.world)}
   {#if sw.state.kind === 'stopped_responding'}
     <div class="infobar warn"><Icon name="pcoff" /><div class="ib-text"><b>{t('{n}’s PC stopped responding {m} ago', { n: sw.state.name, m: fmtMinutes(minutesFrom(sw.state.silent_since)) })}</b> · {sw.name}<br><span class="muted">{t('The PC may have crashed or lost its connection. If {n} is done, you can take over and continue from the last save. Otherwise the world is free again in {m}.', { n: sw.state.name, m: fmtMinutes(minutesUntil(sw.state.free_at)) })}</span></div>
-      <button class="btn primary" onclick={() => askDialog({ kind: 'takeover', world: sw.world })}>{t('Take over…')}</button>
+      <button class="btn primary" onclick={() => askDialog({ kind: 'takeover', world: sw.world })}><Icon name="hand" />{t('Take over…')}</button>
       {#if !useSplit() && showWorldInStale}<button class="btn" onclick={() => selectWorld(sw.world)}>{t('Show world')}</button>{/if}</div>
   {/if}
 {/each}

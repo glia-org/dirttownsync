@@ -36,6 +36,9 @@ import invite from '@phosphor-icons/core/bold/envelope-simple-bold.svg?raw';
 import trash from '@phosphor-icons/core/bold/trash-bold.svg?raw';
 import steam from '@phosphor-icons/core/bold/steam-logo-bold.svg?raw';
 import lang from '@phosphor-icons/core/bold/translate-bold.svg?raw';
+import hand from '@phosphor-icons/core/bold/hand-grabbing-bold.svg?raw';
+import prohibit from '@phosphor-icons/core/bold/prohibit-bold.svg?raw';
+import signout from '@phosphor-icons/core/bold/sign-out-bold.svg?raw';
 import peg from '@phosphor-icons/core/duotone/flag-pennant-duotone.svg?raw';
 import winmin from '@phosphor-icons/core/regular/minus.svg?raw';
 import winmax from '@phosphor-icons/core/regular/square.svg?raw';
@@ -46,7 +49,7 @@ const inner = (svg: string) => svg.replace(/^\s*<svg[^>]*>|<\/svg>\s*$/g, '').re
 
 const raw: Record<string, string> = {
   worlds, crew, settings, check, checkc, up, down, clock, pc, pad, fork, share, copy, renew, cloud, folder, warn, info, chev, back,
-  pencil, ext, puzzle, pcoff, personx, manager, close, plus, map, power, restore, trash, invite, steam, lang, peg, winmin, winmax, winclose
+  pencil, ext, puzzle, pcoff, personx, manager, close, plus, map, power, restore, trash, invite, steam, lang, hand, prohibit, signout, peg, winmin, winmax, winclose
 };
 
 export const IP: Record<string, string> = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, inner(v)]));

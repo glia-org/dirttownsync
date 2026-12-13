@@ -4,6 +4,8 @@
   import AppIcon from './AppIcon.svelte';
   import Icon from './Icon.svelte';
 
+  let { inert = false }: { inert?: boolean } = $props();
+
   async function win(action: 'minimize' | 'toggleMaximize' | 'close') {
     if (!inTauri) return;
     const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -14,7 +16,7 @@
   }
 </script>
 
-<div class="titlebar" data-tauri-drag-region ondblclick={() => win('toggleMaximize')} role="presentation">
+<div class="titlebar" {inert} data-tauri-drag-region ondblclick={() => win('toggleMaximize')} role="presentation">
   <span class="appicon" data-tauri-drag-region><AppIcon /></span>
   <span class="tb-title" data-tauri-drag-region>Dirt Town Sync</span>
   <span class="caption">
