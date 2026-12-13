@@ -2,6 +2,7 @@
   import { t } from '../lib/i18n.svelte';
   import { crew, go, selected, ui, useSplit } from '../lib/store.svelte';
   import Bars from './Bars.svelte';
+  import Clipboard from './Clipboard.svelte';
   import Detail from './Detail.svelte';
   import Icon from './Icon.svelte';
   import Title from './Title.svelte';
@@ -25,7 +26,7 @@
   {@const sel = selected()}
   <div class="home split">
     <div class="listcol"><div class="page">{@render head()}<Bars /><WorldList /></div></div>
-    <div class="detailcol" id="detailcol"><div class="page">{#if sel}<Detail inSplit={true} />{/if}</div></div>
+    <div class="detailcol" id="detailcol"><Clipboard>{#if sel}<Detail inSplit={true} />{/if}</Clipboard></div>
   </div>
 {:else}
   <div class="page homepage">{@render head()}<Bars /><WorldList /></div>

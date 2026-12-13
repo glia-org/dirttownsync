@@ -2,6 +2,7 @@
   import { ui, wclass, back } from './lib/store.svelte';
   import TitleBar from './components/TitleBar.svelte';
   import Nav from './components/Nav.svelte';
+  import Clipboard from './components/Clipboard.svelte';
   import Home from './components/Home.svelte';
   import Detail from './components/Detail.svelte';
   import Crew from './components/Crew.svelte';
@@ -29,7 +30,7 @@
         {#if ui.page === 'home'}
           {#if noCrew()}<First />{:else}<Home />{/if}
         {:else if ui.page === 'detail'}
-          <div class="page dpage"><Detail inSplit={false} /></div>
+          <Clipboard><Detail inSplit={false} /></Clipboard>
         {:else if ui.page === 'crew'}
           {#if noCrew()}<First crewTab />{:else}<Crew />{/if}
         {:else if ui.page === 'create'}
