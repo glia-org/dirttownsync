@@ -14,15 +14,15 @@ Open `index.html`, or serve the folder (`python3 -m http.server 8000`, then <htt
 
 | Path | What it is |
 | --- | --- |
-| `index.html` | The page: eight numbered sections, English and German in one file (`.en` / `.de` pairs) |
+| `index.html` | The page: seven numbered sections, English and German in one file (`.en` / `.de` pairs) |
 | `setup/index.html` | The setup guide (copy of `docs/setup/index.html`, with its download links pointing to the releases page and its logo from `assets/img/`) |
-| `demo/` | Copy of the app's built browser preview (`app/ui/dist`), run in a frame by section 02. Made by `tools/copy-demo.sh`; do not edit by hand |
+| `demo/` | Copy of the app's built browser preview (`app/ui/dist`), run in a frame as the hero of section 01. Made by `tools/copy-demo.sh`; do not edit by hand |
 | `assets/site.css` | Styles: the app's "All in" construction look drawn with CSS (kraft, steel, hazard stripes, stamps, clipboards), no font files |
 | `assets/site.js` | Language switch |
-| `assets/demo.js` | The "Try it" frame: loads scenes, passes language and light/dark, Reset, scaling |
+| `assets/demo.js` | The hero demo frame: loads scenes, passes language and light/dark, Reset, scaling |
 | `assets/img/logo.svg`, `logo-horizontal.svg`, `favicon.svg`, `social-preview.png`, `apple-touch-icon.png` | The logo files (see below) |
 | `assets/img/app-<scene>-<lang>.webp` | Screenshots of the app's preview, made by `tools/make-media.sh` |
-| `assets/img/hero-<lang>.webp` | The hero picture: the app window (dark theme) composed on a transparent canvas with a soft shadow, made from `tools/hero.html` |
+| `assets/img/hero-<lang>.webp` | The static hero picture (fallback without JavaScript and on narrow phones): the app window (dark theme) on a transparent canvas, made from `tools/hero.html` |
 | `assets/img/contours.svg` | Seamless tile of contour lines used as the page background (`tools/contours.py`) |
 | `tools/make-media.sh`, `webp.html`, `hero.html` | Regenerate the brand copies, the screenshots and the hero picture |
 | `tools/copy-demo.sh` | Copies `app/ui/dist` to `demo/` |
@@ -38,7 +38,7 @@ The logo comes from `brand/` in this repository and is copied by `tools/make-med
 `apple-touch-icon.png` is rendered from the icon. To swap the logo, replace the files in `brand/` and run
 `tools/make-media.sh`. The links are in the `<head>` of `index.html` and `setup/index.html`.
 
-## The demo ("Try it")
+## The demo (the hero)
 
 `demo/` is the app's own browser preview: the real UI with its in-page mock bridge and made-up data (crew
 "Sunday Diggers"). It runs from plain files, makes no requests and keeps its changes in the page. `assets/demo.js`
@@ -46,17 +46,18 @@ puts it in an `<iframe sandbox="allow-scripts allow-same-origin">` (no popups, s
 browser do nothing here), sized like the app window (1160 x 760) and scaled down with CSS to fit; below 760 px of
 width it uses the app's narrow layout (`&frame=narrow`, 500 px wide). The buttons on the clipboard set the preview's
 `?show=` scene (names from `app/ui/src/lib/scenarios.ts`), the page's language (`&lang=`) and the Dark toggle
-(`&theme=`) and reload the frame; Reset reloads the current scene. The frame loads when the section nears the
-screen. Re-run `tools/copy-demo.sh` after the app's UI changes (build it first); the copy is committed because
+(`&theme=`) and reload the frame; Reset reloads the current scene. The frame loads at once (it is the hero). Without JavaScript, and below 560 px of width where the window would be too
+small to use, the section shows the static hero picture instead, and on narrow screens with JavaScript the checklist
+becomes plain links that open the demo on its own page (`demo/index.html?show=...`). Re-run `tools/copy-demo.sh` after the app's UI changes (build it first); the copy is committed because
 GitHub Pages serves it.
 
-## The hero picture
+## The hero picture (fallback)
 
 `tools/hero.html` puts the app's own preview (`tools/preview/`, made-up data, home scene) in a 1160 x 760 frame on a
 transparent 1300 x 860 canvas with a soft shadow; `make-media.sh` shoots it at 2x with Edge and converts it to WebP
-with alpha (`assets/img/hero-en.webp`, `hero-de.webp`). It shows the dark theme because it stands out from the kraft
-page; the light window looked too much like the page. `HERO_THEME=light` picks the other, and `HERO_CANDIDATES=1` also
-writes both as `hero-cand-<theme>-<lang>.webp` for comparing. In the page the picture overlaps the next section.
+with alpha (`assets/img/hero-en.webp`, `hero-de.webp`). The page shows it only where the live demo cannot run: without
+JavaScript and on phones narrower than 560 px. It is the dark window, which stands out from the kraft page;
+`HERO_THEME=light` picks the other, and `HERO_CANDIDATES=1` also writes both as `hero-cand-<theme>-<lang>.webp`.
 
 ## Contour lines
 

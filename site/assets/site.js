@@ -17,6 +17,8 @@
     if (titles[l] && doc.hasAttribute('data-home')) document.title = titles[l];
     var links = document.querySelectorAll('a[data-keep-lang]');
     for (var i = 0; i < links.length; i++) links[i].search = '?lang=' + l;
+    var sc = document.querySelectorAll('a[data-scene]');
+    for (var k = 0; k < sc.length; k++) sc[k].search = '?show=' + sc[k].getAttribute('data-scene') + '&lang=' + l;
   }
   set(pick());
   document.addEventListener('DOMContentLoaded', function () {

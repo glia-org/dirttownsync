@@ -31,7 +31,6 @@
   <div class="wrap">
     <a class="brand" href="#top"><img src="assets/img/logo-horizontal.svg" width="190" height="36" alt="Dirt Town Sync"></a>
     <nav class="site-nav" aria-label="Sections">
-      <a href="#try"><span class="en">Try it</span><span class="de">Ausprobieren</span></a>
       <a href="#share"><span class="en">Share</span><span class="de">Teilen</span></a>
       <a href="#keep"><span class="en">Keep</span><span class="de">Bewahren</span></a>
       <a href="#setup"><span class="en">Set up</span><span class="de">Einrichten</span></a>
@@ -50,8 +49,7 @@
 
 <section class="sec" id="top" data-ref="01" data-name="Top">
   <div class="wrap">
-    <div class="tag"><span class="ref">01</span><span class="nm"><span class="en">Top</span><span class="de">Anfang</span></span></div>
-    <p><span class="stamp y"><span class="en">Pre-release v0.1.0 · Windows</span><span class="de">Vorabversion v0.1.0 · Windows</span></span></p>
+    <div class="tag"><span class="ref">01</span><span class="stamp y"><span class="en">Pre-release v0.1.0 · Windows</span><span class="de">Vorabversion v0.1.0 · Windows</span></span></div>
     <h1><span class="en">When the host is offline, the world doesn't have to wait.</span><span class="de">Ist der Host offline, muss die Welt nicht warten.</span></h1>
     <p class="lead"><span class="en">In Dirt Town the world lives on the host's PC, so nobody can continue it while the host is away. Dirt Town Sync sends the world to your crew after every save: whoever played last sends it, and anyone in the crew can host it next time.</span><span class="de">In Dirt Town liegt die Welt auf dem PC des Hosts, also kann niemand weiterspielen, solange der Host fehlt. Dirt Town Sync schickt die Welt nach jedem Speichern an eure Crew: Wer zuletzt gespielt hat, schickt sie, und beim nächsten Mal kann jeder in der Crew hosten.</span></p>
     <p><b><span class="en">Free. One person sets up the crew in about five minutes; friends just paste a link.</span><span class="de">Kostenlos. Eine Person richtet die Crew in etwa fünf Minuten ein; Freunde fügen nur einen Link ein.</span></b></p>
@@ -60,19 +58,9 @@
       <a class="btn alt" href="setup/?lang=en" data-keep-lang><span class="en">Set up a crew in five minutes</span><span class="de">Eine Crew in fünf Minuten einrichten</span></a>
     </div>
     <p class="small"><span class="en">Windows only for now. The installer is unsigned, so Windows asks you to confirm: <a href="#get">More info, then Run anyway</a>.</span><span class="de">Vorerst nur für Windows. Der Installer ist nicht signiert, deshalb fragt Windows nach: <a href="#get">Weitere Informationen, dann Trotzdem ausführen</a>.</span></p>
-    <figure class="hero-shot">
-      <img class="en" src="assets/img/hero-en.webp" width="1300" height="860" alt="The Dirt Town Sync window in its dark theme, with made-up data. A banner says Anna is playing Valley – the big road. Below it the crew's worlds are listed by building site, with Valley – river crossing arriving. On the right, on a clipboard, are the details of Valley – the big road: where to find it in the game, who it is shared with, when it was last played, game version, mods and earlier versions.">
-      <img class="de" src="assets/img/hero-de.webp" width="1300" height="860" alt="Das Fenster von Dirt Town Sync im dunklen Design, mit ausgedachten Daten. Ein Hinweis sagt, dass Anna gerade Valley – the big road spielt. Darunter stehen die Welten der Crew nach Baustellen, Valley – river crossing kommt gerade an. Rechts, auf einem Klemmbrett, stehen die Einzelheiten zu Valley – the big road: wo man sie im Spiel findet, mit wem sie geteilt ist, wann zuletzt gespielt wurde, Spielversion, Mods und frühere Versionen.">
-    </figure>
   </div>
-</section>
-
-<section class="sec alt" id="try" data-ref="02" data-name="Try it">
-  <div class="wrap">
-    <div class="tag"><span class="ref">02</span><span class="nm"><span class="en">Try it</span><span class="de">Ausprobieren</span></span></div>
-    <h2><span class="en">Try the app with a made-up crew</span><span class="de">Probiere die App mit einer ausgedachten Crew aus</span></h2>
-    <p class="lead"><span class="en">This is the real app window with made-up worlds and friends. Pick a situation and click around.</span><span class="de">Das ist das echte App-Fenster mit ausgedachten Welten und Freunden. Such dir eine Lage aus und klicke herum.</span></p>
-    <div class="demo" data-demo>
+  <div class="wrap wide">
+    <div class="demo-live demo" data-demo>
       <div class="clipboard">
         <h3><span class="en">Show me</span><span class="de">Zeig mir</span></h3>
         <ul class="check">
@@ -90,24 +78,41 @@
       <div class="demo-main">
         <div class="demo-win">
           <iframe title="Dirt Town Sync, running with made-up data" sandbox="allow-scripts allow-same-origin" width="1160" height="760"></iframe>
-          <div class="demo-fallback">
-            <img src="assets/img/app-home-en.webp" class="en" width="1366" height="768" loading="lazy" alt="The Worlds screen of Dirt Town Sync with made-up data: four worlds under Valley and Flower Hill, with a banner that Anna is playing.">
-            <img src="assets/img/app-home-de.webp" class="de" width="1366" height="768" loading="lazy" alt="Die Welten-Ansicht von Dirt Town Sync mit ausgedachten Daten: vier Welten unter Valley und Flower Hill, mit einem Hinweis, dass Anna gerade spielt.">
-          </div>
         </div>
         <div class="demo-tools">
           <button class="btn btn-sm alt" type="button" data-reset><span class="en">Reset</span><span class="de">Zurücksetzen</span></button>
-          <button class="btn btn-sm alt" type="button" data-theme-toggle aria-pressed="false"><span class="en">Dark</span><span class="de">Dunkel</span></button>
+          <button class="btn btn-sm alt" type="button" data-theme-toggle aria-pressed="true"><span class="en">Dark</span><span class="de">Dunkel</span></button>
+          <span class="demo-note"><span class="en">Made-up data. Nothing is sent anywhere.</span><span class="de">Ausgedachte Daten. Nichts wird gesendet.</span></span>
         </div>
-        <p class="demo-note"><span class="en">Everything here is made up and stays in this page: nothing is sent anywhere. Press Reset to start the scene again.</span><span class="de">Alles hier ist ausgedacht und bleibt in dieser Seite: Nichts wird irgendwohin gesendet. Mit „Zurücksetzen“ beginnt die Lage von vorn.</span></p>
+      </div>
+    </div>
+    <div class="demo-static">
+      <figure class="hero-shot">
+        <img class="en" src="assets/img/hero-en.webp" width="1300" height="860" alt="The Dirt Town Sync window in its dark theme, with made-up data. A banner says Anna is playing Valley – the big road. Below it the crew's worlds are listed by building site, with Valley – river crossing arriving. On the right, on a clipboard, are the details of Valley – the big road: where to find it in the game, who it is shared with, when it was last played, game version, mods and earlier versions.">
+        <img class="de" src="assets/img/hero-de.webp" width="1300" height="860" alt="Das Fenster von Dirt Town Sync im dunklen Design, mit ausgedachten Daten. Ein Hinweis sagt, dass Anna gerade Valley – the big road spielt. Darunter stehen die Welten der Crew nach Baustellen, Valley – river crossing kommt gerade an. Rechts, auf einem Klemmbrett, stehen die Einzelheiten zu Valley – the big road: wo man sie im Spiel findet, mit wem sie geteilt ist, wann zuletzt gespielt wurde, Spielversion, Mods und frühere Versionen.">
+      </figure>
+      <div class="clipboard">
+        <h3><span class="en">Open the app window on its own page</span><span class="de">Das App-Fenster auf eigener Seite öffnen</span></h3>
+        <ul class="check">
+          <li><a data-scene="home" href="demo/index.html?show=home&amp;lang=en"><span><span class="en">My worlds</span><span class="de">Meine Welten</span></span></a></li>
+          <li><a data-scene="two-playing" href="demo/index.html?show=two-playing&amp;lang=en"><span><span class="en">Someone is playing</span><span class="de">Jemand spielt gerade</span></span></a></li>
+          <li><a data-scene="stale" href="demo/index.html?show=stale&amp;lang=en"><span><span class="en">A PC stopped responding</span><span class="de">Ein PC reagiert nicht mehr</span><small><span class="en">then press Take over</span><span class="de">dann „Übernehmen“ drücken</span></small></span></a></li>
+          <li><a data-scene="join-progress" href="demo/index.html?show=join-progress&amp;lang=en"><span><span class="en">Worlds are arriving</span><span class="de">Welten kommen an</span></span></a></li>
+          <li><a data-scene="fork" href="demo/index.html?show=fork&amp;lang=en"><span><span class="en">Two versions of one world</span><span class="de">Zwei Versionen einer Welt</span><small><span class="en">then choose one</span><span class="de">dann eine wählen</span></small></span></a></li>
+          <li><a data-scene="crew" href="demo/index.html?show=crew&amp;lang=en"><span><span class="en">The crew, with a difference in mods</span><span class="de">Die Crew, mit einem Unterschied bei den Mods</span></span></a></li>
+          <li><a data-scene="create" href="demo/index.html?show=create&amp;lang=en"><span><span class="en">Create a crew</span><span class="de">Eine Crew erstellen</span></span></a></li>
+          <li><a data-scene="join-ask" href="demo/index.html?show=join-ask&amp;lang=en"><span><span class="en">Join with a link</span><span class="de">Mit einem Link beitreten</span></span></a></li>
+          <li><a data-scene="settings" href="demo/index.html?show=settings&amp;lang=en"><span><span class="en">Settings</span><span class="de">Einstellungen</span></span></a></li>
+        </ul>
+        <p class="small"><span class="en">Made-up data. Nothing is sent anywhere.</span><span class="de">Ausgedachte Daten. Nichts wird gesendet.</span></p>
       </div>
     </div>
   </div>
 </section>
 
-<section class="sec" id="share" data-ref="03" data-name="Share">
+<section class="sec alt" id="share" data-ref="02" data-name="Share">
   <div class="wrap">
-    <div class="tag"><span class="ref">03</span><span class="nm"><span class="en">Share</span><span class="de">Teilen</span></span></div>
+    <div class="tag"><span class="ref">02</span><span class="nm"><span class="en">Share</span><span class="de">Teilen</span></span></div>
     <h2><span class="en">Anyone in the crew can host</span><span class="de">Jeder in der Crew kann hosten</span></h2>
     <p class="lead"><span class="en">Shared worlds are stored with the crew after every save, so hosting does not depend on one PC. The app also handles the cases that used to end in a lost evening.</span><span class="de">Geteilte Welten liegen nach jedem Speichern bei der Crew, das Hosten hängt also nicht an einem PC. Die App deckt auch die Fälle ab, in denen sonst ein Abend verloren ging.</span></p>
 
@@ -161,9 +166,9 @@
   </div>
 </section>
 
-<section class="sec alt" id="keep" data-ref="04" data-name="Keep">
+<section class="sec" id="keep" data-ref="03" data-name="Keep">
   <div class="wrap">
-    <div class="tag"><span class="ref">04</span><span class="nm"><span class="en">Keep</span><span class="de">Bewahren</span></span></div>
+    <div class="tag"><span class="ref">03</span><span class="nm"><span class="en">Keep</span><span class="de">Bewahren</span></span></div>
     <h2><span class="en">Know which world is which, and get any version back</span><span class="de">Wisse, welche Welt welche ist, und hol jede Version zurück</span></h2>
     <div class="row">
       <div class="txt">
@@ -184,9 +189,9 @@
   </div>
 </section>
 
-<section class="sec" id="setup" data-ref="05" data-name="Set up">
+<section class="sec alt" id="setup" data-ref="04" data-name="Set up">
   <div class="wrap">
-    <div class="tag"><span class="ref">05</span><span class="nm"><span class="en">Set up</span><span class="de">Einrichten</span></span></div>
+    <div class="tag"><span class="ref">04</span><span class="nm"><span class="en">Set up</span><span class="de">Einrichten</span></span></div>
     <h2><span class="en">One person, five minutes. Everyone else pastes a link.</span><span class="de">Eine Person, fünf Minuten. Alle anderen fügen einen Link ein.</span></h2>
     <div class="cols c2">
       <div class="card">
@@ -217,9 +222,9 @@
   </div>
 </section>
 
-<section class="sec alt" id="boundaries" data-ref="06" data-name="Boundaries">
+<section class="sec" id="boundaries" data-ref="05" data-name="Boundaries">
   <div class="wrap">
-    <div class="tag"><span class="ref">06</span><span class="nm"><span class="en">Boundaries</span><span class="de">Grenzen</span></span></div>
+    <div class="tag"><span class="ref">05</span><span class="nm"><span class="en">Boundaries</span><span class="de">Grenzen</span></span></div>
     <h2><span class="en">What it reads, what it sends, what it never does.</span><span class="de">Was die App liest, was sie sendet und was sie nie tut.</span></h2>
     <div class="cols c3">
       <div class="clipboard">
@@ -253,9 +258,9 @@
   </div>
 </section>
 
-<section class="sec" id="get" data-ref="07" data-name="Get it">
+<section class="sec alt" id="get" data-ref="06" data-name="Get it">
   <div class="wrap">
-    <div class="tag"><span class="ref">07</span><span class="nm"><span class="en">Get it</span><span class="de">Holen</span></span></div>
+    <div class="tag"><span class="ref">06</span><span class="nm"><span class="en">Get it</span><span class="de">Holen</span></span></div>
     <h2><span class="en">Get v0.1.0 for Windows</span><span class="de">v0.1.0 für Windows holen</span></h2>
     <div class="cta">
       <a class="btn" href="https://github.com/glia-org/dirttownsync/releases"><span class="en">Get it on GitHub</span><span class="de">Auf GitHub holen</span></a>
@@ -280,9 +285,9 @@
   </div>
 </section>
 
-<section class="sec alt" id="questions" data-ref="08" data-name="Questions">
+<section class="sec" id="questions" data-ref="07" data-name="Questions">
   <div class="wrap">
-    <div class="tag"><span class="ref">08</span><span class="nm"><span class="en">Questions</span><span class="de">Fragen</span></span></div>
+    <div class="tag"><span class="ref">07</span><span class="nm"><span class="en">Questions</span><span class="de">Fragen</span></span></div>
     <h2><span class="en">Before you install</span><span class="de">Bevor du installierst</span></h2>
     <div class="faq">
       <details><summary><span class="en">What does it cost?</span><span class="de">Was kostet es?</span></summary><div class="ans"><p><span class="en">The app is free and open source (MIT). The crew's storage is a free Cloudflare account that the person who starts the crew creates.</span><span class="de">Die App ist kostenlos und quelloffen (MIT). Der Speicher der Crew ist ein kostenloses Cloudflare-Konto, das die Person anlegt, die die Crew startet.</span></p></div></details>
