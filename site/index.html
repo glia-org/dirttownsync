@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Dirt Town Sync · Share your Dirt Town worlds with your crew</title>
-<meta name="description" content="Dirt Town Sync lets a crew of friends share their worlds of the excavation game Dirt Town. Whoever played last sends the world; everyone else can host it next time. Windows app, free, open source.">
+<title>Dirt Town Sync · Anyone in your crew can host the world</title>
+<meta name="description" content="In Dirt Town the world lives on the host's PC. Dirt Town Sync sends it to your crew after every save, so anyone can host it next time. Free Windows app, open source.">
 <meta name="theme-color" content="#c2b393">
 <meta name="color-scheme" content="light">
 <link rel="canonical" href="https://glia-org.github.io/dirttownsync/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Dirt Town Sync">
-<meta property="og:title" content="Dirt Town Sync · Share your Dirt Town worlds with your crew">
-<meta property="og:description" content="Whoever played last sends the world; everyone else in the crew can host it next time. A Windows app for Dirt Town.">
+<meta property="og:title" content="Dirt Town Sync · Anyone in your crew can host the world">
+<meta property="og:description" content="Whoever played last sends the world; anyone in the crew can host it next time. A free Windows app for Dirt Town.">
 <meta property="og:url" content="https://glia-org.github.io/dirttownsync/">
 <meta property="og:image" content="https://glia-org.github.io/dirttownsync/assets/img/social-preview.png">
 <meta property="og:image:width" content="1280">
@@ -22,7 +22,6 @@
 <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/site.css">
 <script src="assets/site.js"></script>
-<script src="assets/dig.js" defer></script>
 <script src="assets/demo.js" defer></script>
 </head>
 <body>
@@ -52,54 +51,30 @@
 <section class="sec" id="top" data-ref="01" data-name="Top">
   <div class="wrap">
     <div class="tag"><span class="ref">01</span><span class="nm"><span class="en">Top</span><span class="de">Anfang</span></span></div>
-    <div class="hero-grid">
-      <div class="hero-text">
-        <p><span class="stamp y"><span class="en">Pre-release v0.1.0 · Windows</span><span class="de">Vorabversion v0.1.0 · Windows</span></span></p>
-        <h1><span class="en">Share your Dirt Town worlds with your crew.</span><span class="de">Teilt eure Dirt-Town-Welten in der Crew.</span></h1>
-        <p class="lead"><span class="en">Dirt Town Sync is a Windows app for a group of friends who play Dirt Town together. Whoever played last sends the world; everyone else in the crew can host it next time.</span><span class="de">Dirt Town Sync ist eine Windows-App für Freunde, die Dirt Town zusammen spielen. Wer zuletzt gespielt hat, schickt die Welt; alle anderen in der Crew können sie beim nächsten Mal hosten.</span></p>
-        <div class="cta">
-          <a class="btn" href="https://github.com/glia-org/dirttownsync/releases"><span class="en">Get it on GitHub</span><span class="de">Auf GitHub holen</span></a>
-          <a class="btn alt" href="setup/?lang=en" data-keep-lang><span class="en">Set up a crew in five minutes</span><span class="de">Eine Crew in fünf Minuten einrichten</span></a>
-        </div>
-        <p class="small"><span class="en">Free and open source (MIT). Windows only for now. The installer is unsigned, so Windows warns before it runs; see <a href="#get">Get it</a>.</span><span class="de">Kostenlos und quelloffen (MIT). Vorerst nur für Windows. Der Installer ist nicht signiert, deshalb warnt Windows vor dem Start; siehe <a href="#get">Holen</a>.</span></p>
-      </div>
-      <div class="dig"
-           data-msg-saved-en="Saved. A truck is taking your change to Anna's PC." data-msg-saved-de="Gespeichert. Ein Laster bringt deine Änderung zu Annas PC."
-           data-msg-done-en="Anna's PC now has the same ground." data-msg-done-de="Annas PC hat jetzt dasselbe Gelände."
-           data-msg-reset-en="Both patches are back to the start." data-msg-reset-de="Beide Flächen sind wieder im Ausgangszustand.">
-        <div class="dig-fallback">
-          <img src="assets/img/dig-still.webp" width="980" height="450" loading="lazy" alt="Two patches of ground drawn with contour lines. The left patch has a trench dug into it; a yellow dump truck, loaded with soil, is on the road between the patches, heading for the right one.">
-          <p><span class="en">A picture of the piece that runs here when your browser allows it: dig into your patch of ground, press Save, and a truck takes the change to Anna's PC.</span><span class="de">Ein Bild des Stücks, das hier läuft, wenn dein Browser es erlaubt: Grabe in deiner Fläche, drücke Speichern, und ein Laster bringt die Änderung zu Annas PC.</span></p>
-        </div>
-        <div class="dig-top">
-          <div data-patch="a" data-state="idle"><b><span class="en">Your PC</span><span class="de">Dein PC</span></b><span class="chip"><span class="st st-idle"><span class="en">Up to date</span><span class="de">Aktuell</span></span><span class="st st-playing"><span class="en">In use</span><span class="de">Wird gespielt</span></span><span class="st st-saved"><span class="en">Saved</span><span class="de">Gespeichert</span></span></span></div>
-          <div data-patch="b" data-state="idle"><b><span class="en">Anna's PC</span><span class="de">Annas PC</span></b><span class="chip"><span class="st st-idle"><span class="en">Up to date</span><span class="de">Aktuell</span></span><span class="st st-arriving"><span class="en">Arriving</span><span class="de">Kommt an</span></span><span class="st st-done"><span class="en">Up to date</span><span class="de">Aktuell</span></span></span></div>
-        </div>
-        <div class="dig-stage">
-          <canvas aria-hidden="true"></canvas>
-          <div class="dig-hit" role="img" aria-labelledby="dig-help"></div>
-        </div>
-        <p class="sr" id="dig-help"><span class="en">Your patch of ground. Drag with the pointer to dig; or use the button Dig for me.</span><span class="de">Deine Fläche. Ziehe mit dem Zeiger, um zu graben, oder nutze die Schaltfläche Für mich graben.</span></p>
-        <div class="sr dig-live" aria-live="polite"></div>
-        <div class="dig-bar">
-          <button class="btn" type="button" data-act="save" disabled><span class="en">Save</span><span class="de">Speichern</span></button>
-          <button class="btn alt" type="button" data-act="auto"><span class="en">Dig for me</span><span class="de">Für mich graben</span></button>
-          <button class="btn alt" type="button" data-act="reset"><span class="en">Reset</span><span class="de">Zurücksetzen</span></button>
-        </div>
-        <p class="cap"><span class="en">Drag over your ground to dig, then press Save: Anna's ground takes on the new shape. An illustration of what the app does with a world, not the app itself.</span><span class="de">Ziehe über deine Fläche, um zu graben, und drücke Speichern: Annas Fläche übernimmt die neue Form. Eine Veranschaulichung dessen, was die App mit einer Welt tut, nicht die App selbst.</span></p>
-      </div>
+    <p><span class="stamp y"><span class="en">Pre-release v0.1.0 · Windows</span><span class="de">Vorabversion v0.1.0 · Windows</span></span></p>
+    <h1><span class="en">When the host is offline, the world doesn't have to wait.</span><span class="de">Ist der Host offline, muss die Welt nicht warten.</span></h1>
+    <p class="lead"><span class="en">In Dirt Town the world lives on the host's PC, so nobody can continue it while the host is away. Dirt Town Sync sends the world to your crew after every save: whoever played last sends it, and anyone in the crew can host it next time.</span><span class="de">In Dirt Town liegt die Welt auf dem PC des Hosts, also kann niemand weiterspielen, solange der Host fehlt. Dirt Town Sync schickt die Welt nach jedem Speichern an eure Crew: Wer zuletzt gespielt hat, schickt sie, und beim nächsten Mal kann jeder in der Crew hosten.</span></p>
+    <p><b><span class="en">Free. One person sets up the crew in about five minutes; friends just paste a link.</span><span class="de">Kostenlos. Eine Person richtet die Crew in etwa fünf Minuten ein; Freunde fügen nur einen Link ein.</span></b></p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/glia-org/dirttownsync/releases"><span class="en">Get it on GitHub</span><span class="de">Auf GitHub holen</span></a>
+      <a class="btn alt" href="setup/?lang=en" data-keep-lang><span class="en">Set up a crew in five minutes</span><span class="de">Eine Crew in fünf Minuten einrichten</span></a>
     </div>
+    <p class="small"><span class="en">Windows only for now. The installer is unsigned, so Windows asks you to confirm: <a href="#get">More info, then Run anyway</a>.</span><span class="de">Vorerst nur für Windows. Der Installer ist nicht signiert, deshalb fragt Windows nach: <a href="#get">Weitere Informationen, dann Trotzdem ausführen</a>.</span></p>
+    <figure class="hero-shot">
+      <img class="en" src="assets/img/hero-en.webp" width="1300" height="860" alt="The Dirt Town Sync window in its dark theme, with made-up data. A banner says Anna is playing Valley – the big road. Below it the crew's worlds are listed by building site, with Valley – river crossing arriving. On the right, on a clipboard, are the details of Valley – the big road: where to find it in the game, who it is shared with, when it was last played, game version, mods and earlier versions.">
+      <img class="de" src="assets/img/hero-de.webp" width="1300" height="860" alt="Das Fenster von Dirt Town Sync im dunklen Design, mit ausgedachten Daten. Ein Hinweis sagt, dass Anna gerade Valley – the big road spielt. Darunter stehen die Welten der Crew nach Baustellen, Valley – river crossing kommt gerade an. Rechts, auf einem Klemmbrett, stehen die Einzelheiten zu Valley – the big road: wo man sie im Spiel findet, mit wem sie geteilt ist, wann zuletzt gespielt wurde, Spielversion, Mods und frühere Versionen.">
+    </figure>
   </div>
 </section>
 
 <section class="sec alt" id="try" data-ref="02" data-name="Try it">
   <div class="wrap">
     <div class="tag"><span class="ref">02</span><span class="nm"><span class="en">Try it</span><span class="de">Ausprobieren</span></span></div>
-    <h2><span class="en">Use the app here, with made-up data.</span><span class="de">Probiere die App hier aus, mit ausgedachten Daten.</span></h2>
-    <p class="lead"><span class="en">This is the app's own window, running in your browser with the crew “Sunday Diggers”. Pick a situation on the clipboard, then click around in the window.</span><span class="de">Das ist das Fenster der App selbst, in deinem Browser, mit der Crew „Sunday Diggers“. Wähle auf dem Klemmbrett eine Lage und klicke dann im Fenster herum.</span></p>
+    <h2><span class="en">Try the app with a made-up crew</span><span class="de">Probiere die App mit einer ausgedachten Crew aus</span></h2>
+    <p class="lead"><span class="en">This is the real app window with made-up worlds and friends. Pick a situation and click around.</span><span class="de">Das ist das echte App-Fenster mit ausgedachten Welten und Freunden. Such dir eine Lage aus und klicke herum.</span></p>
     <div class="demo" data-demo>
       <div class="clipboard">
-        <h3><span class="en">Jump to</span><span class="de">Springe zu</span></h3>
+        <h3><span class="en">Show me</span><span class="de">Zeig mir</span></h3>
         <ul class="check">
           <li><button type="button" data-show="home" aria-pressed="true"><span><span class="en">My worlds</span><span class="de">Meine Welten</span></span></button></li>
           <li><button type="button" data-show="two-playing" aria-pressed="false"><span><span class="en">Someone is playing</span><span class="de">Jemand spielt gerade</span></span></button></li>
@@ -124,7 +99,7 @@
           <button class="btn btn-sm alt" type="button" data-reset><span class="en">Reset</span><span class="de">Zurücksetzen</span></button>
           <button class="btn btn-sm alt" type="button" data-theme-toggle aria-pressed="false"><span class="en">Dark</span><span class="de">Dunkel</span></button>
         </div>
-        <p class="demo-note"><span class="en">All data here is made up, and nothing is sent anywhere: the window runs from files on this site and keeps its changes in the page until you reset or reload. It needs JavaScript.</span><span class="de">Alle Daten hier sind ausgedacht, und nichts wird irgendwohin gesendet: Das Fenster läuft aus Dateien dieser Seite und behält Änderungen nur in der Seite, bis du zurücksetzt oder neu lädst. Es braucht JavaScript.</span></p>
+        <p class="demo-note"><span class="en">Everything here is made up and stays in this page: nothing is sent anywhere. Press Reset to start the scene again.</span><span class="de">Alles hier ist ausgedacht und bleibt in dieser Seite: Nichts wird irgendwohin gesendet. Mit „Zurücksetzen“ beginnt die Lage von vorn.</span></p>
       </div>
     </div>
   </div>
@@ -133,15 +108,15 @@
 <section class="sec" id="share" data-ref="03" data-name="Share">
   <div class="wrap">
     <div class="tag"><span class="ref">03</span><span class="nm"><span class="en">Share</span><span class="de">Teilen</span></span></div>
-    <h2><span class="en">One world, passed on from whoever played last.</span><span class="de">Eine Welt, weitergegeben von dem, der zuletzt gespielt hat.</span></h2>
-    <p class="lead"><span class="en">The crew shares worlds through storage that one of you sets up. The app shows who is playing, and what to do when a PC drops out or two people have gone different ways.</span><span class="de">Die Crew teilt die Welten über einen Speicher, den eine Person von euch einrichtet. Die App zeigt, wer gerade spielt, und was zu tun ist, wenn ein PC ausfällt oder zwei Leute verschiedene Wege gegangen sind.</span></p>
+    <h2><span class="en">Anyone in the crew can host</span><span class="de">Jeder in der Crew kann hosten</span></h2>
+    <p class="lead"><span class="en">Shared worlds are stored with the crew after every save, so hosting does not depend on one PC. The app also handles the cases that used to end in a lost evening.</span><span class="de">Geteilte Welten liegen nach jedem Speichern bei der Crew, das Hosten hängt also nicht an einem PC. Die App deckt auch die Fälle ab, in denen sonst ein Abend verloren ging.</span></p>
 
     <div class="row">
       <div class="txt">
-        <h3><span class="en">Who is playing, and taking over</span><span class="de">Wer spielt, und das Übernehmen</span></h3>
+        <h3><span class="en">See who is playing; take over if their PC drops</span><span class="de">Sieh, wer spielt; übernimm, wenn sein PC ausfällt</span></h3>
         <ul class="facts">
-          <li><span class="en">Shows who is playing a shared world, so you can wait or join that game.</span><span class="de">Zeigt, wer gerade eine geteilte Welt spielt; ihr könnt warten oder in dieses Spiel einsteigen.</span></li>
-          <li><span class="en">If their PC stops responding, anyone in the crew can take over after two minutes.</span><span class="de">Reagiert der PC dieser Person nicht mehr, kann nach zwei Minuten jeder in der Crew übernehmen.</span></li>
+          <li><span class="en">The app shows who is playing a shared world, so you can join that game or wait.</span><span class="de">Die App zeigt, wer eine geteilte Welt gerade spielt, damit du in dieses Spiel einsteigen oder warten kannst.</span></li>
+          <li><span class="en">If their PC stops responding, anyone in the crew can take over after two minutes and continue from the last save.</span><span class="de">Reagiert sein PC nicht mehr, kann nach zwei Minuten jeder in der Crew übernehmen und beim letzten Speicherstand weitermachen.</span></li>
         </ul>
       </div>
       <figure class="shot">
@@ -149,16 +124,15 @@
           <img class="en" src="assets/img/app-stale-en.webp" width="1366" height="768" loading="lazy" alt="Dirt Town Sync with made-up data. A banner with hazard stripes says Anna's PC stopped responding 3 minutes ago and offers a Take over button. The world Valley – the big road carries an orange Stopped responding stamp.">
           <img class="de" src="assets/img/app-stale-de.webp" width="1366" height="768" loading="lazy" alt="Dirt Town Sync mit ausgedachten Daten. Ein Hinweis mit Warnstreifen sagt, dass Annas PC vor 3 Minuten aufgehört hat zu reagieren, und bietet eine Schaltfläche zum Übernehmen an. Die Welt Valley – the big road trägt einen orangen Stempel, dass der PC nicht mehr reagiert.">
         </div>
-        <figcaption><span class="en">Anna's PC has stopped responding; the crew can take over.</span><span class="de">Annas PC reagiert nicht mehr; die Crew kann übernehmen.</span></figcaption>
       </figure>
     </div>
 
     <div class="row flip">
       <div class="txt">
-        <h3><span class="en">Two versions of one world</span><span class="de">Zwei Versionen einer Welt</span></h3>
+        <h3><span class="en">Two copies of one world? Both are kept</span><span class="de">Zwei Kopien einer Welt? Beide bleiben erhalten</span></h3>
         <ul class="facts">
-          <li><span class="en">If two people played separate copies, both are kept.</span><span class="de">Haben zwei Leute getrennte Kopien gespielt, bleiben beide erhalten.</span></li>
-          <li><span class="en">The crew chooses which one to continue with.</span><span class="de">Die Crew entscheidet, mit welcher es weitergeht.</span></li>
+          <li><span class="en">If two of you played separate copies, the app keeps both.</span><span class="de">Haben zwei von euch getrennte Kopien gespielt, behält die App beide.</span></li>
+          <li><span class="en">The crew picks which one to continue with; the other stays as a copy.</span><span class="de">Die Crew wählt, mit welcher es weitergeht; die andere bleibt als Kopie bestehen.</span></li>
         </ul>
       </div>
       <figure class="shot">
@@ -166,15 +140,14 @@
           <img class="en" src="assets/img/app-fork-en.webp" width="1366" height="768" loading="lazy" alt="Dirt Town Sync with made-up data. The screen Two versions of Valley – river crossing shows Ben's version and Anna's version side by side, each with its save time, play time, game version and mods, and a button to continue with it. The text says the other version stays as a copy.">
           <img class="de" src="assets/img/app-fork-de.webp" width="1366" height="768" loading="lazy" alt="Dirt Town Sync mit ausgedachten Daten. Die Ansicht mit zwei Versionen von Valley – river crossing zeigt Bens und Annas Version nebeneinander, jeweils mit Speicherzeit, Spielzeit, Spielversion und Mods und einer Schaltfläche, um mit ihr weiterzumachen. Die andere Version bleibt als Kopie erhalten.">
         </div>
-        <figcaption><span class="en">Ben and Anna each played their own copy; the crew picks one.</span><span class="de">Ben und Anna haben je eine eigene Kopie gespielt; die Crew wählt eine aus.</span></figcaption>
       </figure>
     </div>
 
     <div class="row">
       <div class="txt">
-        <h3><span class="en">Same game, same mods</span><span class="de">Gleiches Spiel, gleiche Mods</span></h3>
+        <h3><span class="en">Same game version, same mods</span><span class="de">Gleiche Spielversion, gleiche Mods</span></h3>
         <ul class="facts">
-          <li><span class="en">Compares the crew's game versions and mods and says what differs.</span><span class="de">Vergleicht die Spielversionen und Mods der Crew und sagt, was sich unterscheidet.</span></li>
+          <li><span class="en">The game only lets you play together when everyone has the same game version and mods. The crew page lists what differs.</span><span class="de">Das Spiel lässt euch nur zusammen spielen, wenn alle dieselbe Spielversion und dieselben Mods haben. Die Crew-Seite listet, was sich unterscheidet.</span></li>
           <li><span class="en">Managers can renew the invite link (members stay connected) and remove members.</span><span class="de">Wer die Crew verwaltet, kann den Einladungslink erneuern (die Mitglieder bleiben verbunden) und Mitglieder entfernen.</span></li>
         </ul>
       </div>
@@ -183,7 +156,6 @@
           <img class="en" src="assets/img/app-crew-en.webp" width="1366" height="768" loading="lazy" alt="The Crew screen of Dirt Town Sync with made-up data for the crew Sunday Diggers. A hazard-striped notice, Not ready to play together yet, lists three differences: Anna has a game update waiting in Steam, Ben has no Big Excavator, Ben has a different version of Road Kit. Below it is the member list with Manager labels and Remove buttons.">
           <img class="de" src="assets/img/app-crew-de.webp" width="1366" height="768" loading="lazy" alt="Die Crew-Ansicht von Dirt Town Sync mit ausgedachten Daten für die Crew Sunday Diggers. Ein Hinweis mit Warnstreifen, Noch nicht bereit zum gemeinsamen Spielen, nennt drei Unterschiede: Bei Anna wartet ein Spiel-Update in Steam, Ben hat kein Big Excavator, Ben hat eine andere Version von Road Kit. Darunter steht die Mitgliederliste mit Verwaltungs-Marken und Schaltflächen zum Entfernen.">
         </div>
-        <figcaption><span class="en">The crew page lists what differs in game version and mods.</span><span class="de">Die Crew-Seite listet, was sich bei Spielversion und Mods unterscheidet.</span></figcaption>
       </figure>
     </div>
   </div>
@@ -192,11 +164,11 @@
 <section class="sec alt" id="keep" data-ref="04" data-name="Keep">
   <div class="wrap">
     <div class="tag"><span class="ref">04</span><span class="nm"><span class="en">Keep</span><span class="de">Bewahren</span></span></div>
-    <h2><span class="en">Your worlds, named, findable and recoverable.</span><span class="de">Deine Welten: mit Namen, auffindbar und wiederherstellbar.</span></h2>
+    <h2><span class="en">Know which world is which, and get any version back</span><span class="de">Wisse, welche Welt welche ist, und hol jede Version zurück</span></h2>
     <div class="row">
       <div class="txt">
         <ul class="facts">
-          <li><span class="en"><b>Names.</b> Lists every world on the PC by building site, with names you can change.</span><span class="de"><b>Namen.</b> Listet jede Welt auf dem PC nach Baustelle, mit Namen, die du ändern kannst.</span></li>
+          <li><span class="en"><b>Names.</b> Lists every world on your PC by building site, with names you can change.</span><span class="de"><b>Namen.</b> Listet jede Welt auf deinem PC nach Baustelle, mit Namen, die du ändern kannst.</span></li>
           <li><span class="en"><b>Find it in the game.</b> Shows where each world is in the game's Load (“Laden”) list.</span><span class="de"><b>Im Spiel finden.</b> Zeigt, wo jede Welt in der Laden-Liste des Spiels steht.</span></li>
           <li><span class="en"><b>Earlier versions.</b> Lists the game's own earlier versions of a world and puts any of them back as a new save.</span><span class="de"><b>Frühere Versionen.</b> Listet die früheren Versionen einer Welt aus den eigenen Sicherungen des Spiels und legt jede als neuen Speicherstand zurück.</span></li>
           <li><span class="en"><b>Nothing overwritten.</b> It never writes over an existing save, and adds saves only when the game is closed or in its main menu.</span><span class="de"><b>Nichts überschrieben.</b> Die App schreibt nie über einen vorhandenen Speicherstand und legt neue nur an, wenn das Spiel geschlossen ist oder im Hauptmenü steht.</span></li>
@@ -207,7 +179,6 @@
           <img class="en" src="assets/img/app-detail-en.webp" width="1366" height="768" loading="lazy" alt="Details of the world Flower Hill – sand pit with Anna, with made-up data. A card shows where to find it in the game (Flower Hill, then Laden, then this row). Below are the sharing state, when and by whom it was last played, the game version, the mods, and a list of earlier versions with a button, Play this version again.">
           <img class="de" src="assets/img/app-detail-de.webp" width="1366" height="768" loading="lazy" alt="Einzelheiten der Welt Flower Hill – sand pit with Anna, mit ausgedachten Daten. Eine Karte zeigt, wo man sie im Spiel findet (Flower Hill, dann Laden, dann diese Zeile). Darunter stehen der Teilen-Status, wann und von wem zuletzt gespielt wurde, die Spielversion, die Mods und eine Liste früherer Versionen mit einer Schaltfläche, um eine Version erneut zu spielen.">
         </div>
-        <figcaption><span class="en">A world's page: where to find it in the game, and its earlier versions.</span><span class="de">Die Seite einer Welt: wo sie im Spiel steht, und ihre früheren Versionen.</span></figcaption>
       </figure>
     </div>
   </div>
@@ -216,34 +187,32 @@
 <section class="sec" id="setup" data-ref="05" data-name="Set up">
   <div class="wrap">
     <div class="tag"><span class="ref">05</span><span class="nm"><span class="en">Set up</span><span class="de">Einrichten</span></span></div>
-    <h2><span class="en">One person sets it up. Everyone else pastes a link.</span><span class="de">Eine Person richtet es ein. Alle anderen fügen einen Link ein.</span></h2>
+    <h2><span class="en">One person, five minutes. Everyone else pastes a link.</span><span class="de">Eine Person, fünf Minuten. Alle anderen fügen einen Link ein.</span></h2>
     <div class="cols c2">
       <div class="card">
-        <h3><span class="en">The creator</span><span class="de">Wer die Crew startet</span> <span class="time"><span class="en">about 5 minutes, once</span><span class="de">etwa 5 Minuten, einmalig</span></span></h3>
-        <p><span class="en">Sets up the crew's storage in their own free Cloudflare account, from inside the app.</span><span class="de">Richtet den Speicher der Crew im eigenen kostenlosen Cloudflare-Konto ein, direkt in der App.</span></p>
+        <h3><span class="en">Whoever starts the crew</span><span class="de">Wer die Crew startet</span> <span class="time"><span class="en">about 5 minutes, once</span><span class="de">etwa 5 Minuten, einmalig</span></span></h3>
+        <p><span class="en">The app sets up the crew's storage in your own free Cloudflare account, from inside the app. Then you send the invite link to your friends.</span><span class="de">Die App richtet den Speicher der Crew in deinem eigenen kostenlosen Cloudflare-Konto ein, direkt in der App. Danach schickst du den Einladungslink an deine Freunde.</span></p>
         <figure class="shot crop" style="margin-top:14px">
           <div class="frame" tabindex="0" role="group" aria-label="Screenshot, scrolls sideways on narrow screens">
             <img class="en" src="assets/img/app-create-cf-paste-en.webp" width="1366" height="768" loading="lazy" alt="Create a crew, step 2 of 4, Paste the token: an empty field labelled Token from Cloudflare, with Back and Next buttons. A note says the token stays on this PC and friends never see it.">
             <img class="de" src="assets/img/app-create-cf-paste-de.webp" width="1366" height="768" loading="lazy" alt="Crew erstellen, Schritt 2 von 4, Token einfügen: ein leeres Feld für den Token von Cloudflare, mit den Schaltflächen Zurück und Weiter. Ein Hinweis sagt, dass der Token auf diesem PC bleibt und Freunde ihn nie sehen.">
           </div>
         </figure>
-        <p class="small"><span class="en">The step where the creator pastes the token from Cloudflare.</span><span class="de">Der Schritt, in dem die Person den Token von Cloudflare einfügt.</span></p>
       </div>
       <div class="card">
         <h3><span class="en">Friends</span><span class="de">Freunde</span> <span class="time"><span class="en">no account needed</span><span class="de">kein Konto nötig</span></span></h3>
-        <p><span class="en">Friends need no account. They join by pasting the invite link into the app.</span><span class="de">Freunde brauchen kein Konto. Sie treten bei, indem sie den Einladungslink in die App einfügen.</span></p>
+        <p><span class="en">Paste the invite link into the app and press Join. Your own worlds stay private until you share them.</span><span class="de">Füge den Einladungslink in die App ein und klicke auf Beitreten. Deine eigenen Welten bleiben privat, bis du sie teilst.</span></p>
         <figure class="shot crop" style="margin-top:14px">
           <div class="frame" tabindex="0" role="group" aria-label="Screenshot, scrolls sideways on narrow screens">
             <img class="en" src="assets/img/app-join-ask-en.webp" width="1366" height="768" loading="lazy" alt="A dialog, Join Paul's crew?, over the welcome screen. It shows the crew Sunday Diggers with six member avatars, 6 members and 3 worlds, the line You don't need an account, and the buttons Join crew and Cancel.">
             <img class="de" src="assets/img/app-join-ask-de.webp" width="1366" height="768" loading="lazy" alt="Ein Dialog, Pauls Crew beitreten?, über der Willkommen-Seite. Er zeigt die Crew Sunday Diggers mit sechs Mitglieder-Symbolen, 6 Mitglieder und 3 Welten, den Satz, dass man kein Konto braucht, und die Schaltflächen Crew beitreten und Abbrechen.">
           </div>
         </figure>
-        <p class="small"><span class="en">What a friend sees after pasting the link.</span><span class="de">Was ein Freund nach dem Einfügen des Links sieht.</span></p>
       </div>
     </div>
     <div class="cta">
       <a class="btn" href="setup/?lang=en" data-keep-lang><span class="en">Set up a crew in five minutes</span><span class="de">Eine Crew in fünf Minuten einrichten</span></a>
-      <span class="small"><span class="en">The guide has every step with pictures, in English and German.</span><span class="de">Die Anleitung zeigt jeden Schritt mit Bildern, auf Englisch und Deutsch.</span></span>
+      <span class="small"><span class="en">Step by step, with pictures, in English and German.</span><span class="de">Schritt für Schritt, mit Bildern, auf Englisch und Deutsch.</span></span>
     </div>
   </div>
 </section>
@@ -287,17 +256,17 @@
 <section class="sec" id="get" data-ref="07" data-name="Get it">
   <div class="wrap">
     <div class="tag"><span class="ref">07</span><span class="nm"><span class="en">Get it</span><span class="de">Holen</span></span></div>
-    <h2><span class="en">Version 0.1.0, a pre-release for Windows.</span><span class="de">Version 0.1.0, eine Vorabversion für Windows.</span></h2>
+    <h2><span class="en">Get v0.1.0 for Windows</span><span class="de">v0.1.0 für Windows holen</span></h2>
     <div class="cta">
       <a class="btn" href="https://github.com/glia-org/dirttownsync/releases"><span class="en">Get it on GitHub</span><span class="de">Auf GitHub holen</span></a>
       <a class="btn alt" href="https://github.com/glia-org/dirttownsync"><span class="en">Source code</span><span class="de">Quellcode</span></a>
     </div>
-    <p><span class="en">On the releases page, download <span class="file">DirtTownSync_0.1.0_x64-setup.exe</span>. It installs for your Windows user only and needs no administrator rights.</span><span class="de">Lade auf der Release-Seite <span class="file">DirtTownSync_0.1.0_x64-setup.exe</span> herunter. Die Installation gilt nur für dein Windows-Benutzerkonto und braucht keine Administratorrechte.</span></p>
+    <p><span class="en">On the releases page, download <span class="file">DirtTownSync_0.1.0_x64-setup.exe</span>. It installs for your Windows user only and needs no administrator rights. This is a pre-release.</span><span class="de">Lade auf der Release-Seite <span class="file">DirtTownSync_0.1.0_x64-setup.exe</span> herunter. Die Installation gilt nur für dein Windows-Benutzerkonto und braucht keine Administratorrechte. Es ist eine Vorabversion.</span></p>
     <div class="note warn"><span class="en"><b>Windows will warn you.</b> The installer is not signed. In the blue window click <b>More info</b>, then <b>Run anyway</b>.</span><span class="de"><b>Windows warnt dich.</b> Der Installer ist nicht signiert. Klicke im blauen Fenster auf <b>Weitere Informationen</b> und dann auf <b>Trotzdem ausführen</b>.</span></div>
     <div class="cols c2">
       <div class="card">
         <h3><span class="en">Today</span><span class="de">Heute</span></h3>
-        <p><span class="en">Windows only. Free and open source under the MIT licence, with the source code on GitHub.</span><span class="de">Nur Windows. Kostenlos und quelloffen unter der MIT-Lizenz, der Quellcode liegt auf GitHub.</span></p>
+        <p><span class="en">Windows only. Free and open source (MIT); the source code is on GitHub.</span><span class="de">Nur Windows. Kostenlos und quelloffen (MIT); der Quellcode liegt auf GitHub.</span></p>
       </div>
       <div class="card">
         <h3><span class="en">Planned</span><span class="de">Geplant</span></h3>
@@ -314,14 +283,14 @@
 <section class="sec alt" id="questions" data-ref="08" data-name="Questions">
   <div class="wrap">
     <div class="tag"><span class="ref">08</span><span class="nm"><span class="en">Questions</span><span class="de">Fragen</span></span></div>
-    <h2><span class="en">Short answers.</span><span class="de">Kurze Antworten.</span></h2>
+    <h2><span class="en">Before you install</span><span class="de">Bevor du installierst</span></h2>
     <div class="faq">
-      <details><summary><span class="en">Does it cost anything?</span><span class="de">Kostet es etwas?</span></summary><div class="ans"><p><span class="en">No. The app is free and open source (MIT). The crew's storage is a free Cloudflare account that the person who starts the crew creates.</span><span class="de">Nein. Die App ist kostenlos und quelloffen (MIT). Der Speicher der Crew ist ein kostenloses Cloudflare-Konto, das die Person anlegt, die die Crew startet.</span></p></div></details>
-      <details><summary><span class="en">Do my friends need Cloudflare?</span><span class="de">Brauchen meine Freunde Cloudflare?</span></summary><div class="ans"><p><span class="en">No. Only the person who sets up the crew uses a Cloudflare account, their own. Friends need no account; they join by pasting the invite link.</span><span class="de">Nein. Nur die Person, die die Crew einrichtet, nutzt ein Cloudflare-Konto, ihr eigenes. Freunde brauchen kein Konto; sie treten bei, indem sie den Einladungslink einfügen.</span></p></div></details>
-      <details><summary><span class="en">What if two of us play the same world?</span><span class="de">Was, wenn zwei von uns dieselbe Welt spielen?</span></summary><div class="ans"><p><span class="en">The app shows who is playing a shared world, so you can wait or join that game. If two people did play separate copies, both versions are kept and the crew chooses which to continue with. The other one stays as a copy.</span><span class="de">Die App zeigt, wer eine geteilte Welt gerade spielt; ihr könnt warten oder in dieses Spiel einsteigen. Haben zwei Leute getrennte Kopien gespielt, bleiben beide Versionen erhalten, und die Crew wählt, mit welcher es weitergeht. Die andere bleibt als Kopie bestehen.</span></p></div></details>
-      <details><summary><span class="en">What if someone's PC crashes while playing?</span><span class="de">Was, wenn der PC eines Mitspielers beim Spielen abstürzt?</span></summary><div class="ans"><p><span class="en">The app shows who is playing. If that PC stops responding, anyone in the crew can take over after two minutes.</span><span class="de">Die App zeigt, wer gerade spielt. Reagiert dieser PC nicht mehr, kann nach zwei Minuten jeder in der Crew übernehmen.</span></p></div></details>
-      <details><summary><span class="en">Can it lose my saves?</span><span class="de">Kann die App meine Speicherstände verlieren?</span></summary><div class="ans"><p><span class="en">It never writes over an existing save: in the saves folder it only adds new ones, and only while the game is closed or in its main menu. It can put an earlier version back as a new save. This is a pre-release, so copy a world you cannot replace before you try it.</span><span class="de">Sie schreibt nie über einen vorhandenen Speicherstand: im Speicherordner legt sie nur neue an, und nur wenn das Spiel geschlossen ist oder im Hauptmenü steht. Eine frühere Version kann sie als neuen Speicherstand zurücklegen. Dies ist eine Vorabversion; kopiere eine Welt, die du nicht ersetzen kannst, vorher.</span></p></div></details>
-      <details><summary><span class="en">Does it work with mods?</span><span class="de">Geht das mit Mods?</span></summary><div class="ans"><p><span class="en">It reads the mods folder and compares each member's game version and mods across the crew, and says what differs. It does not change the game.</span><span class="de">Sie liest den Mods-Ordner, vergleicht Spielversion und Mods aller Mitglieder und sagt, was sich unterscheidet. Das Spiel verändert sie nicht.</span></p></div></details>
+      <details><summary><span class="en">What does it cost?</span><span class="de">Was kostet es?</span></summary><div class="ans"><p><span class="en">The app is free and open source (MIT). The crew's storage is a free Cloudflare account that the person who starts the crew creates.</span><span class="de">Die App ist kostenlos und quelloffen (MIT). Der Speicher der Crew ist ein kostenloses Cloudflare-Konto, das die Person anlegt, die die Crew startet.</span></p></div></details>
+      <details><summary><span class="en">Do my friends need a Cloudflare account?</span><span class="de">Brauchen meine Freunde ein Cloudflare-Konto?</span></summary><div class="ans"><p><span class="en">No. Only the person who sets up the crew uses one, their own. Friends paste the invite link and join.</span><span class="de">Nein. Nur die Person, die die Crew einrichtet, nutzt eines, ihr eigenes. Freunde fügen den Einladungslink ein und treten bei.</span></p></div></details>
+      <details><summary><span class="en">What if two of us play the same world?</span><span class="de">Was, wenn zwei von uns dieselbe Welt spielen?</span></summary><div class="ans"><p><span class="en">The app shows who is playing a shared world, so you can join that game or wait. If two of you did play separate copies, both versions are kept and the crew chooses which to continue with. The other stays as a copy.</span><span class="de">Die App zeigt, wer eine geteilte Welt gerade spielt; du kannst in dieses Spiel einsteigen oder warten. Haben zwei von euch getrennte Kopien gespielt, bleiben beide Versionen erhalten, und die Crew wählt, mit welcher es weitergeht. Die andere bleibt als Kopie bestehen.</span></p></div></details>
+      <details><summary><span class="en">What if the host's PC crashes mid-game?</span><span class="de">Was, wenn der PC des Hosts mitten im Spiel abstürzt?</span></summary><div class="ans"><p><span class="en">If that PC stops responding, anyone in the crew can take over after two minutes and continue from the last save.</span><span class="de">Reagiert dieser PC nicht mehr, kann nach zwei Minuten jeder in der Crew übernehmen und beim letzten Speicherstand weitermachen.</span></p></div></details>
+      <details><summary><span class="en">Can it lose or overwrite my saves?</span><span class="de">Kann die App meine Speicherstände verlieren oder überschreiben?</span></summary><div class="ans"><p><span class="en">It never writes over an existing save: in the saves folder it only adds new ones, and only while the game is closed or in its main menu. Any earlier version can be put back as a new save. This is a pre-release, so copy a world you cannot replace before you try it.</span><span class="de">Sie schreibt nie über einen vorhandenen Speicherstand: Im Speicherordner legt sie nur neue an, und nur wenn das Spiel geschlossen ist oder im Hauptmenü steht. Jede frühere Version lässt sich als neuer Speicherstand zurücklegen. Dies ist eine Vorabversion; kopiere eine Welt, die du nicht ersetzen kannst, vorher.</span></p></div></details>
+      <details><summary><span class="en">Does it work with mods?</span><span class="de">Geht das mit Mods?</span></summary><div class="ans"><p><span class="en">It reads the mods folder, compares every member's game version and mods, and says what differs. It does not change the game.</span><span class="de">Sie liest den Mods-Ordner, vergleicht Spielversion und Mods aller Mitglieder und sagt, was sich unterscheidet. Das Spiel verändert sie nicht.</span></p></div></details>
       <details><summary><span class="en">Is it made by the Dirt Town developers?</span><span class="de">Stammt die App von den Dirt-Town-Entwicklern?</span></summary><div class="ans"><p><span class="en">No. Dirt Town Sync is not made by the makers of Dirt Town.</span><span class="de">Nein. Dirt Town Sync stammt nicht von den Machern von Dirt Town.</span></p></div></details>
       <details><summary><span class="en">Does it run on Linux or the Steam Deck?</span><span class="de">Läuft es unter Linux oder auf dem Steam Deck?</span></summary><div class="ans"><p><span class="en">Not yet. It is Windows only for now; Linux and Steam Deck are planned.</span><span class="de">Noch nicht. Vorerst gibt es nur Windows; Linux und Steam Deck sind geplant.</span></p></div></details>
     </div>

@@ -20,12 +20,11 @@ Open `index.html`, or serve the folder (`python3 -m http.server 8000`, then <htt
 | `assets/site.css` | Styles: the app's "All in" construction look drawn with CSS (kraft, steel, hazard stripes, stamps, clipboards), no font files |
 | `assets/site.js` | Language switch |
 | `assets/demo.js` | The "Try it" frame: loads scenes, passes language and light/dark, Reset, scaling |
-| `assets/dig.js` | The WebGL piece "Dig here, it arrives there" (section 01) |
 | `assets/img/logo.svg`, `logo-horizontal.svg`, `favicon.svg`, `social-preview.png`, `apple-touch-icon.png` | The logo files (see below) |
 | `assets/img/app-<scene>-<lang>.webp` | Screenshots of the app's preview, made by `tools/make-media.sh` |
-| `assets/img/dig-still.webp` | Still image of the WebGL piece, shown when WebGL is missing (`tools/dig-still.html`) |
+| `assets/img/hero-<lang>.webp` | The hero picture: the app window (dark theme) composed on a transparent canvas with a soft shadow, made from `tools/hero.html` |
 | `assets/img/contours.svg` | Seamless tile of contour lines used as the page background (`tools/contours.py`) |
-| `tools/make-media.sh`, `webp.html`, `dig-still.html` | Regenerate the brand copies, the screenshots and the still image |
+| `tools/make-media.sh`, `webp.html`, `hero.html` | Regenerate the brand copies, the screenshots and the hero picture |
 | `tools/copy-demo.sh` | Copies `app/ui/dist` to `demo/` |
 | `tools/contours.py` | Generates `contours.svg` |
 | `tools/check-site.py` | Checks the site before a commit |
@@ -49,24 +48,21 @@ width it uses the app's narrow layout (`&frame=narrow`, 500 px wide). The button
 `?show=` scene (names from `app/ui/src/lib/scenarios.ts`), the page's language (`&lang=`) and the Dark toggle
 (`&theme=`) and reload the frame; Reset reloads the current scene. The frame loads when the section nears the
 screen. Re-run `tools/copy-demo.sh` after the app's UI changes (build it first); the copy is committed because
-GitHub Pages serves it. The copy made on 2026-12-13 predates the app's clipboard in the details panel.
+GitHub Pages serves it.
 
-## The WebGL piece
+## The hero picture
 
-`assets/dig.js` is raw WebGL 2, no libraries. Two 72 x 72 height-field meshes drawn with an oblique orthographic view;
-the fragment shader lights the ground and draws contour lines from its height (every fifth heavier). The left patch is
-dug with the pointer or touch (round bucket, soil pushed up at the rim, a little smoothing); "Dig for me" does a
-scripted trench for keyboard users. Save starts a dump truck (2D triangles, one draw for road, truck and soil) that
-crosses to the right patch, tips its load, and the right patch morphs to the new heights. It draws only while
-something moves or changes and not while off screen. With `prefers-reduced-motion` there is no travel: Save copies
-instantly. Without WebGL 2 (or without JavaScript) the section shows `dig-still.webp` and a sentence. It is an
-illustration, and its caption says so.
+`tools/hero.html` puts the app's own preview (`tools/preview/`, made-up data, home scene) in a 1160 x 760 frame on a
+transparent 1300 x 860 canvas with a soft shadow; `make-media.sh` shoots it at 2x with Edge and converts it to WebP
+with alpha (`assets/img/hero-en.webp`, `hero-de.webp`). It shows the dark theme because it stands out from the kraft
+page; the light window looked too much like the page. `HERO_THEME=light` picks the other, and `HERO_CANDIDATES=1` also
+writes both as `hero-cand-<theme>-<lang>.webp` for comparing. In the page the picture overlaps the next section.
 
 ## Contour lines
 
 Any contour decoration must come from a height field, never hand-drawn curves. `tools/contours.py` makes a periodic
 value-noise height field, runs marching squares at evenly spaced heights (every fifth line heavier) and writes the
-tile `assets/img/contours.svg`; the WebGL piece computes its lines per pixel from its own heights.
+tile `assets/img/contours.svg`.
 
 ## Media
 
@@ -76,7 +72,7 @@ Screenshots are the app's own browser preview (`app/ui/dist`, rendered with its 
 ```bash
 cd app/ui && cmd.exe /c "npm run build"   # if app/ui/dist is stale
 site/tools/copy-demo.sh                   # the demo copy
-site/tools/make-media.sh                  # brand copies, 7 scenes x EN/DE, light theme, 1366x768 at 2x, WebP, dig-still
+site/tools/make-media.sh                  # brand copies, 7 scenes x EN/DE, light theme, 1366x768 at 2x, WebP, hero picture
 python3 -I site/tools/check-site.py
 ```
 

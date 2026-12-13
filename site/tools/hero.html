@@ -1,0 +1,14 @@
+<!doctype html>
+<html><meta charset="utf-8">
+<!-- Used by make-media.sh: the app's own preview window (made-up data) on a transparent 1300 x 860 canvas, with a soft shadow.
+     ?theme=dark|light&lang=en|de -->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  iframe { position: absolute; left: 70px; top: 40px; width: 1160px; height: 760px; border: 0; border-radius: 10px;
+    box-shadow: 0 2px 4px rgba(40, 25, 5, .3), 0 24px 40px -8px rgba(40, 25, 5, .38), 0 50px 70px -20px rgba(40, 25, 5, .3); }
+</style>
+<body><iframe id="f"></iframe>
+<script>
+  var q = new URLSearchParams(location.search);
+  document.getElementById('f').src = 'preview/index.html?show=home&lang=' + (q.get('lang') || 'en') + '&theme=' + (q.get('theme') || 'dark');
+</script>

@@ -3,7 +3,7 @@
 #   - brand files from ../brand (logo, horizontal logo, favicon, social preview, touch icon)
 #   - screenshots of the app's browser preview (app/ui/dist, the app's own UI against its built-in made-up data:
 #     crew "Sunday Diggers", Anna, Ben, ...), 7 scenes x EN/DE, light theme: assets/img/app-<scene>-<lang>.webp
-#   - the still image of the WebGL piece (assets/img/dig-still.webp), shown when WebGL is missing
+#   - the hero picture, assets/img/hero-<lang>.webp (the app window composed on a transparent canvas)
 # Nothing is captured from a screen. Run from anywhere (WSL on the Windows PC); needs Microsoft Edge (headless) and
 # the app's UI built in ../app/ui/dist. Edge also converts PNG to WebP because no converter is installed (webp.html).
 # Check first that Escape from Tarkov is not running; this starts no other program than Edge.
@@ -61,7 +61,15 @@ for lang in en de; do
   done
 done
 
-# --- still image of the WebGL piece (the page poses it: dug ground, truck on the road) ---
-shoot "file:///$(wslpath -m "$here/dig-still.html")" 980 450 2 "$tmp/dig-still.png"
-webp "$tmp/dig-still.png" "$img/dig-still.webp" 0.88
+# --- hero: the app window composed large on a transparent canvas with a soft shadow (hero.html), 1300 x 860 at 2x ---
+# HERO_THEME picks the window's look (dark or light). HERO_CANDIDATES=1 also writes hero-cand-<theme>-<lang>.webp for comparing.
+HERO_THEME=${HERO_THEME:-dark}
+hero() {  # hero <theme> <lang> <out-name>
+  shoot "file:///$(wslpath -m "$here/hero.html")?theme=$1&lang=$2" 1300 860 2 "$tmp/$3.png" --default-background-color=00000000
+  webp "$tmp/$3.png" "$img/$3.webp" 0.88
+}
+for lang in en de; do
+  hero "$HERO_THEME" $lang "hero-$lang"
+  if [ -n "${HERO_CANDIDATES:-}" ]; then for th in dark light; do hero $th $lang "hero-cand-$th-$lang"; done; fi
+done
 rm -rf "$tmp"

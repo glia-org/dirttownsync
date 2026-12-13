@@ -36,7 +36,7 @@ p { margin: .6em 0; }
 /* header: steel plate with the hazard stripe under it */
 .site-head { position: sticky; top: 0; z-index: 20; background: var(--steel); border-bottom: 2px solid var(--black); box-shadow: 0 1px 0 rgba(255, 248, 230, .4) inset; }
 .site-head .wrap { display: flex; align-items: center; gap: 16px; min-height: var(--head-h); }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--black); }
+.brand { flex: none; display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--black); }
 .brand:hover { background: none; }
 .brand img { height: 36px; width: auto; }
 .grow { flex: 1; }
@@ -136,32 +136,6 @@ details .ans { padding: 0 18px 14px 44px; max-width: 46em; }
 }
 @media (forced-colors: active) { .card.never, .note.warn { background-image: none; } }
 
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* chips in the app's stamp style */
-.chip { display: inline-block; font: 700 .8rem var(--head); text-transform: uppercase; letter-spacing: .08em; padding: .1em .55em; border: 1.5px solid currentColor; border-radius: 2px; line-height: 1.4; vertical-align: middle; }
-.chip .st { display: none; }
-[data-state=idle] .st-idle, [data-state=playing] .st-playing, [data-state=saved] .st-saved, [data-state=arriving] .st-arriving, [data-state=done] .st-done { display: inline; }
-[data-state=idle] .chip, [data-state=saved] .chip, [data-state=done] .chip { color: var(--ok); }
-[data-state=playing] .chip { color: #7a2fb0; }
-[data-state=arriving] .chip { color: #7a4515; }
-
-/* "Dig here, it arrives there": WebGL piece (assets/dig.js) */
-.dig { margin-top: 30px; max-width: 980px; }
-.dig-top { display: grid; grid-template-columns: 44% 1fr 44%; margin-bottom: 8px; }
-.dig-top > [data-patch=b] { grid-column: 3; }
-.dig-top b { font: 700 1.05rem var(--head); text-transform: uppercase; letter-spacing: .06em; margin-right: .5em; }
-.dig-stage { position: relative; width: 100%; aspect-ratio: 1 / .46; border: 2px solid var(--black); border-radius: 4px; background: rgba(251, 246, 234, .55); box-shadow: 5px 5px 0 rgba(23, 22, 15, .85); overflow: hidden; }
-.dig-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.dig-hit { position: absolute; left: 0; top: 0; width: 44%; height: 100%; touch-action: none; cursor: crosshair; }
-.dig-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
-.dig-bar .btn[disabled] { opacity: .45; cursor: default; }
-.dig-fallback img { width: 100%; height: auto; border: 2px solid var(--black); border-radius: 4px; }
-.dig-fallback p, .dig figcaption, .dig .cap { font-size: .95rem; color: var(--text2); margin: 10px 0 0; }
-.dig:not(.ok) .dig-top, .dig:not(.ok) .dig-stage, .dig:not(.ok) .dig-bar { display: none; }
-.dig.ok .dig-fallback { display: none; }
-button.btn { font-family: var(--head); cursor: pointer; }
-
 /* clipboard: board, metal clip and a sheet (the app's details panel look, drawn in CSS) */
 .clipboard { --board: #8a6a46; position: relative; margin-top: 1.7rem; background: #fffdf8; border: .55rem solid var(--board); border-radius: 12px; padding: 1.9rem 1.15rem 1.1rem; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08), 0 3px 10px rgba(40, 25, 5, .28); min-width: 0; }
 .clipboard::before { content: ""; position: absolute; top: -1.45rem; left: 50%; width: 7rem; margin-left: -3.5rem; height: 1.9rem; border-radius: 6px 6px 10px 10px; background: linear-gradient(180deg, #e9ecef 0%, #a9b0b7 55%, #8a929a 100%); box-shadow: 0 2px 3px rgba(0, 0, 0, .35), inset 0 1px 0 #fff; }
@@ -191,3 +165,12 @@ button.btn { font-family: var(--head); cursor: pointer; }
 .demo-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
 .demo-note { font-size: .95rem; color: var(--text2); margin: 12px 0 0; max-width: 46em; }
 .btn[aria-pressed=true] { background: var(--black); color: var(--yellow); }
+
+button.btn { font-family: var(--head); cursor: pointer; }
+
+/* hero: the app window composed on a transparent canvas with its own shadow (tools/hero.html), overlapping the next section */
+.hero-shot { position: relative; z-index: 2; margin: 28px -40px -110px; }
+.hero-shot img { width: 100%; height: auto; }
+#top { position: relative; z-index: 2; padding-bottom: 0; }
+#try { padding-top: 130px; }
+@media (max-width: 900px) { .hero-shot { margin: 20px -20px -40px; } #try { padding-top: 70px; } }

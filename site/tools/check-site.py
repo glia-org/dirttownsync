@@ -8,7 +8,7 @@
 - demo/ (the app's built preview, generated: its bundle holds XML namespace strings and error-message URLs): no
   network calls (fetch, XMLHttpRequest, WebSocket, sendBeacon, EventSource, importScripts), its HTML loads only local
   files; other URLs in the bundle are listed, not failed
-- assets/dig.js and demo.js: no network calls; SVG files: no external references
+- the site's own scripts: no network calls; SVG files: no external references
 Exit code 1 on any problem."""
 import re, sys
 from html.parser import HTMLParser

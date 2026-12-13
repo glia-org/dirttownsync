@@ -4,8 +4,8 @@
   var doc = document.documentElement;
   doc.classList.add('js');
   var titles = {
-    en: 'Dirt Town Sync · Share your Dirt Town worlds with your crew',
-    de: 'Dirt Town Sync · Teilt eure Dirt-Town-Welten in der Crew'
+    en: 'Dirt Town Sync · Anyone in your crew can host the world',
+    de: 'Dirt Town Sync · Jeder in deiner Crew kann die Welt hosten'
   };
   function pick() {
     var q = new URLSearchParams(location.search).get('lang');
