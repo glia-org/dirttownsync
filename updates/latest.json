@@ -1,11 +1,11 @@
 {
-  "version": "0.1.4",
-  "notes": "Worlds no longer wait after a game update; Steam names everywhere; faster crew checks.",
-  "pub_date": "2026-12-13T19:33:00Z",
+  "version": "0.1.5",
+  "notes": "A friend who is playing no longer shows as stopped responding; saves from an up-to-date game are no longer held back.",
+  "pub_date": "2026-12-13T22:14:22Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNWNRbmJ3dmJQcHN1TEVaTHN0eEwwZ0xqNnM1dTdsbmJhUmFRUjdsaGxNVmhMUFFwQlF6RXpuaElEMks5N3ppQWZUeGxNdFdpY0ViZlFlbk94WWExUWRlOHhqeUI0a1FZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTkwMzc5CWZpbGU6RGlydCBUb3duIFN5bmNfMC4xLjRfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS40ClROa1FtL0x0VTlzWHVTV1VBMjk4cjZnbjVWSG5OZUg0S3FueFNDVHdUSGxXUUpyTEQzNlhhaDNxUFJqeEVrYW1rWWtZY2VDRy93VzhHMGQ0dUpBL0FBPT0K",
-      "url": "https://github.com/glia-org/dirttownsync/releases/download/v0.1.4/DirtTownSync_0.1.4_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNWNRbmJ3dmJQcGtWQ0dLbEVrR25oV0gyWldOU1lDMElCd1dKUmVkV2dyWCthT01hR3JGQStsWFNEV21Yc01SalMvWUk3eGxUUzBuYk5DeGFPTXVhdjFpdnZLZHJtYWcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjAwMDYxCWZpbGU6RGlydCBUb3duIFN5bmNfMC4xLjVfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS41ClRpQzR1SHR5S1YwamdLSnpnV1l2Zkl5WDQzVHNjekQxUTFMaVNBVDlDVkgrbktVTjkvRDk4Zi9UcHI4Z2RhSXlaamJkanA1VnB2WmVQbFpGdHBla0R3PT0K",
+      "url": "https://github.com/glia-org/dirttownsync/releases/download/v0.1.5/DirtTownSync_0.1.5_x64-setup.exe"
     }
   }
 }
