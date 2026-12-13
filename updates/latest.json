@@ -1,0 +1,11 @@
+{
+  "version": "0.1.1",
+  "notes": "Automatic updates, a new look, and crew setup that works with every home router.",
+  "pub_date": "2026-12-13T16:31:55Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNWNRbmJ3dmJQcHZHM1E3SlluNGZOTXMycEJwZjFySE9mWVp5RERIQUhML3N5UWlUelptTk5WOGJqZXovNGcva3FjMkdOTU9qVmptKzNVM0lkVVUwRUxoM1Rac0VDaFFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTc5NTE1CWZpbGU6RGlydCBUb3duIFN5bmNfMC4xLjFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS4xCmhvdjA3ODJ2L2NJSjF1WWJhdUw3dHVkdloxVkE1WFF5UUhsbHFpV3E5QVlqN3IwQjdWbSs0ZkR2Q2xvTEZHaXBrZnRYSEd2RHlwWW5xWGZ2V205SURnPT0K",
+      "url": "https://github.com/glia-org/dirttownsync/releases/download/v0.1.1/DirtTownSync_0.1.1_x64-setup.exe"
+    }
+  }
+}
