@@ -1,0 +1,41 @@
+"AppState"
+{
+	"appid"		"5275590"
+	"Universe"		"1"
+	"LauncherPath"		"C:\\Program Files (x86)\\Steam\\steam.exe"
+	"name"		"Dirt Town"
+	"StateFlags"		"4"
+	"installdir"		"Dirt Town"
+	"lastupdated"		"1797112301"
+	"LastPlayed"		"1797157704"
+	"SizeOnDisk"		"345217296"
+	"StagingSize"		"0"
+	"buildid"		"27290801"
+	"LastOwner"		"76561197960265729"
+	"DownloadType"		"1"
+	"UpdateResult"		"0"
+	"BytesToDownload"		"318434864"
+	"BytesDownloaded"		"318434864"
+	"BytesToStage"		"345217296"
+	"BytesStaged"		"345217296"
+	"TargetBuildID"		"27290801"
+	"AutoUpdateBehavior"		"0"
+	"AllowOtherDownloadsWhileRunning"		"0"
+	"ScheduledAutoUpdate"		"0"
+	"InstalledDepots"
+	{
+		"5275592"
+		{
+			"manifest"		"1694698265391079327"
+			"size"		"345217296"
+		}
+	}
+	"UserConfig"
+	{
+		"language"		"english"
+	}
+	"MountedConfig"
+	{
+		"language"		"english"
+	}
+}

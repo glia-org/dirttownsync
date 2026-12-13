@@ -154,6 +154,10 @@ pub enum WorldState {
     Playing { device: String, name: String, since: String },
     StoppedResponding { device: String, name: String, silent_since: String, free_at: String },
     TwoVersions,
+    /// A newer version from `from` can't be placed on this PC yet (spec §6.3): with
+    /// `needs_update` this PC's game is older ("Newer save waits for a game update"), else
+    /// another check failed (`extra.cant_place`).
+    CantPlace { from: String, needs_update: bool },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

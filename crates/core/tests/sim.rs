@@ -1,0 +1,427 @@
+//! Simulations with two and three engines (each with its own data folder and fake game
+//! folder) on one folder crew in a temp folder. Timings are shortened: a claim stops
+//! responding after 1 s of storage time instead of 2 min.
+
+use dts_api::{AppState, Backend, EventSink, Language, Notice, NoticeKind, Progress, WorldState};
+use dts_core::game::header::make_save;
+use dts_core::{builtin_connectors, Engine, EngineConfig, Secrets, Timings};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[derive(Default)]
+struct Rec {
+    notices: Mutex<Vec<Notice>>,
+}
+impl EventSink for Rec {
+    fn state(&self, _: &AppState) {}
+    fn notice(&self, n: &Notice) {
+        self.notices.lock().unwrap().push(n.clone());
+    }
+    fn progress(&self, _: &Progress) {}
+}
+
+struct Dev {
+    _dir: tempfile::TempDir,
+    e: Arc<Engine>,
+    running: Arc<AtomicBool>,
+    saves: PathBuf,
+    backups: PathBuf,
+    log: PathBuf,
+    sink: Arc<Rec>,
+}
+
+const FLOWER: &str = "sites/flower_hill/flower_hill.toml";
+const STAMP: [u8; 8] = [0x94, 0x2d, 0x5f, 0xd4, 0x92, 0xf3, 0xe0, 0xf0];
+
+fn timings() -> Timings {
+    Timings {
+        watch: Duration::from_millis(50),
+        poll: Duration::from_secs(3600),
+        renew: Duration::ZERO,
+        stale: Duration::from_millis(1000),
+        lapse: Duration::from_secs(8),
+        member_every: Duration::ZERO,
+        settle: Duration::ZERO,
+        online: Duration::from_secs(600),
+    }
+}
+
+async fn dev(name: &str, account: &str) -> Dev {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Dirt Town");
+    let acc = root.join(account);
+    std::fs::create_dir_all(acc.join("saves")).unwrap();
+    std::fs::create_dir_all(acc.join("backup")).unwrap();
+    std::fs::write(acc.join("settings.machine.toml"), "language = \"de\"\n").unwrap();
+    let log = root.join("dirttown.log");
+    std::fs::write(&log, "data: packed x\nDirt Town 0.2.0 (5c25db8fe242), data x\nmain menu\n").unwrap();
+    let steam = dir.path().join("Steam");
+    std::fs::create_dir_all(steam.join("config")).unwrap();
+    std::fs::create_dir_all(steam.join("steamapps")).unwrap();
+    let id64 = 76561197960265728u64 + account.parse::<u64>().unwrap();
+    std::fs::write(
+        steam.join("config/loginusers.vdf"),
+        format!("\"users\"\n{{\n\t\"{id64}\"\n\t{{\n\t\t\"PersonaName\"\t\t\"{name}\"\n\t}}\n}}\n"),
+    )
+    .unwrap();
+    std::fs::write(steam.join("steamapps/appmanifest_5275590.acf"), "\"AppState\"\n{\n\t\"buildid\"\t\t\"27290801\"\n\t\"TargetBuildID\"\t\t\"27290801\"\n}\n").unwrap();
+    let running = Arc::new(AtomicBool::new(false));
+    let r = running.clone();
+    let data = dir.path().join("data");
+    let cfg = EngineConfig {
+        secrets: Secrets::File(data.join("secrets.json")),
+        data_dir: data,
+        game_dir: Some(acc.clone()),
+        log_file: None,
+        steam_dir: Some(steam),
+        timings: timings(),
+        app_version: "test".into(),
+        platform: "windows".into(),
+        game_running: Some(Arc::new(move || r.load(Ordering::SeqCst))),
+        system_language: Some(Language::En),
+    };
+    let sink = Arc::new(Rec::default());
+    let e = Engine::new(cfg, builtin_connectors(), sink.clone()).await.unwrap();
+    Dev { saves: acc.join("saves"), backups: acc.join("backup"), log, _dir: dir, e, running, sink }
+}
+
+impl Dev {
+    fn save(&self, file: &str, tick: u32, body: &str) -> Vec<u8> {
+        let b = make_save(FLOWER, STAMP, tick, body.as_bytes());
+        std::fs::write(self.saves.join(file), &b).unwrap();
+        b
+    }
+    fn read(&self, file: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.saves.join(file)).ok()
+    }
+    fn log(&self, line: &str) {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&self.log).unwrap();
+        writeln!(f, "{line}").unwrap();
+    }
+    fn load(&self, slot: &str, tick: u32) {
+        self.running.store(true, Ordering::SeqCst);
+        self.log("net: hosting on Steam as 76561197960265729");
+        self.log(&format!(r"save: loaded at tick {tick}, 14 of 14 record(s), on foot, from C:\Users\X\AppData\Roaming\Dirt Town\1/saves/{slot}"));
+    }
+    fn play(&self, slot: &str, tick: u32, body: &str) -> Vec<u8> {
+        let b = self.save(slot, tick, body);
+        self.log(&format!(r"save: wrote C:\Users\X\AppData\Roaming\Dirt Town\1/saves/{slot} at tick {tick}, 14 machine(s), 0.62 MB"));
+        b
+    }
+    fn quit(&self) {
+        self.log("net: left the session, 0.00 s to send what was queued");
+        self.log("main menu");
+        self.running.store(false, Ordering::SeqCst);
+    }
+    async fn sync(&self) {
+        self.e.step().await;
+        self.e.catch_up().await;
+    }
+    async fn state(&self) -> AppState {
+        self.e.get_state().await
+    }
+    async fn world(&self, world: &str) -> dts_api::WorldView {
+        self.state().await.worlds.into_iter().find(|w| w.world == world).unwrap_or_else(|| panic!("no world {world}"))
+    }
+    async fn only_world(&self) -> String {
+        let s = self.state().await;
+        assert_eq!(s.worlds.len(), 1, "{:?}", s.worlds.iter().map(|w| &w.slot).collect::<Vec<_>>());
+        s.worlds[0].world.clone()
+    }
+}
+
+fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut v: Vec<(String, Vec<u8>)> = std::fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .map(|e| (e.file_name().to_string_lossy().to_string(), std::fs::read(e.path()).unwrap()))
+        .collect();
+    v.sort();
+    v
+}
+
+/// A shares its world with B: crew made, joined, first version uploaded and placed on B.
+async fn crew_of_two() -> (tempfile::TempDir, Dev, Dev, String, String) {
+    let store = tempfile::tempdir().unwrap();
+    let a = dev("Anna", "1001").await;
+    let b = dev("Ben", "1002").await;
+    a.save("flower_hill.save", 1000, "anna-1");
+    b.save("flower_hill.save", 50, "ben-own");
+    a.sync().await;
+    b.sync().await;
+    let link = a.e.create_crew_folder("Sunday Diggers", &store.path().to_string_lossy()).await.unwrap();
+    assert!(link.starts_with("dirttown-sync://join/folder?path="));
+    let preview = b.e.preview_join(&link).await.unwrap();
+    assert_eq!(preview.crew_name, "Sunday Diggers");
+    b.e.join_crew(&link).await.unwrap();
+    let crew = a.state().await.crews[0].crew.clone();
+    let w = a.only_world().await;
+    a.e.share_world(&w, &crew).await.unwrap();
+    assert!(matches!(a.world(&w).await.state, WorldState::UpToDate));
+    b.sync().await;
+    (store, a, b, crew, w)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn share_places_the_world_on_the_other_pc() {
+    let (_store, a, b, _crew, w) = crew_of_two().await;
+    // B's own Flower Hill save stays; A's world arrives in the lowest free slot.
+    assert_eq!(b.read("flower_hill.2.save"), a.read("flower_hill.save"));
+    assert!(b.read("flower_hill.save").unwrap().ends_with(b"ben-own"));
+    let bw = b.world(&w).await;
+    assert!(matches!(bw.state, WorldState::UpToDate), "{:?}", bw.state);
+    assert_eq!(bw.slot.as_deref(), Some("flower_hill.2.save"));
+    assert!(bw.shared);
+    assert_eq!(bw.name, a.world(&w).await.name);
+    assert_eq!(bw.game_row.as_ref().unwrap().saved, "GERADE EBEN", "game words in the game's language");
+    assert!(b.sink.notices.lock().unwrap().iter().any(|n| matches!(&n.kind, NoticeKind::WorldArrived { world, from } if *world == w && from == "Anna")));
+    // Crew view: both members, A manages and sees the link, B does not.
+    a.sync().await;
+    let ac = &a.state().await.crews[0];
+    assert!(ac.me_manager && ac.invite_link.is_some());
+    assert_eq!(ac.members.len(), 2);
+    let bc = &b.state().await.crews[0];
+    assert!(!bc.me_manager && bc.invite_link.is_none());
+    assert!(bc.differences.is_empty());
+    // Renaming travels.
+    a.e.rename_world(&w, "Sand pit").await.unwrap();
+    b.sync().await;
+    assert_eq!(b.world(&w).await.name, "Sand pit");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn newer_version_waits_while_the_game_has_the_world_open() {
+    let (_store, a, b, _crew, w) = crew_of_two().await;
+    // B plays the world: A sees the claim.
+    b.load("flower_hill.2.save", 1000);
+    b.sync().await;
+    a.sync().await;
+    assert!(matches!(a.world(&w).await.state, WorldState::Playing { ref name, .. } if name == "Ben"));
+    assert!(matches!(b.world(&w).await.state, WorldState::YouArePlaying));
+    let ben2 = b.play("flower_hill.2.save", 2000, "ben-2");
+    b.quit();
+    b.sync().await;
+    // A has the game open on this world (its own, game-made slot): the new version waits.
+    let anna1 = a.read("flower_hill.save").unwrap();
+    a.load("flower_hill.save", 1000);
+    a.sync().await;
+    assert!(matches!(a.world(&w).await.state, WorldState::WaitingForGame { ref from } if from == "Ben"), "{:?}", a.world(&w).await.state);
+    assert_eq!(a.read("flower_hill.2.save"), None);
+    // Back in the main menu: a new slot is safe; the game's own slot is never overwritten.
+    a.log("net: left the session");
+    a.log("main menu");
+    a.e.step().await;
+    assert_eq!(a.read("flower_hill.2.save").unwrap(), ben2);
+    assert_eq!(a.read("flower_hill.save").unwrap(), anna1);
+    let aw = a.world(&w).await;
+    assert_eq!(aw.slot.as_deref(), Some("flower_hill.2.save"));
+    assert!(matches!(aw.state, WorldState::UpToDate), "{:?}", aw.state);
+    assert_eq!(a.state().await.worlds.len(), 1, "the superseded slot is no new world");
+    // Next version: A has the app's slot open; it waits, then lands in the same slot when the game closes.
+    b.load("flower_hill.2.save", 2000);
+    let ben3 = b.play("flower_hill.2.save", 3000, "ben-3");
+    b.quit();
+    b.sync().await;
+    a.load("flower_hill.2.save", 2000);
+    a.sync().await;
+    assert_eq!(a.read("flower_hill.2.save").unwrap(), ben2);
+    a.quit();
+    a.e.step().await;
+    assert_eq!(a.read("flower_hill.2.save").unwrap(), ben3);
+    assert_eq!(a.read("flower_hill.3.save"), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopped_responding_and_take_over_with_three_pcs() {
+    let (store, a, b, _crew, w) = crew_of_two().await;
+    let c = dev("Chris", "1003").await;
+    c.save("flower_hill.save", 10, "chris-own");
+    c.sync().await;
+    let link = a.state().await.crews[0].invite_link.clone().unwrap();
+    c.e.join_crew(&link).await.unwrap();
+    assert_eq!(c.read("flower_hill.2.save"), a.read("flower_hill.save"));
+    // B opens the world and then goes silent (no more renewals).
+    b.load("flower_hill.2.save", 1000);
+    b.e.step().await;
+    c.sync().await;
+    assert!(matches!(c.world(&w).await.state, WorldState::Playing { ref device, .. } if *device == b.e.device().await));
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    c.sync().await;
+    let st = c.world(&w).await.state;
+    assert!(matches!(st, WorldState::StoppedResponding { ref name, .. } if name == "Ben"), "{st:?}");
+    // C takes over: A sees C playing; B, back again, sees that C took over.
+    c.e.take_over(&w).await.unwrap();
+    a.sync().await;
+    assert!(matches!(a.world(&w).await.state, WorldState::Playing { ref name, .. } if name == "Chris"), "{:?}", a.world(&w).await.state);
+    b.sync().await;
+    assert!(matches!(b.world(&w).await.state, WorldState::Playing { ref name, .. } if name == "Chris"), "{:?}", b.world(&w).await.state);
+    // Taking over a claim that is fresh is refused.
+    assert!(a.e.take_over(&w).await.is_err());
+    drop(store);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn parallel_play_forks_and_choose_version_settles_it() {
+    let (_store, a, b, _crew, w) = crew_of_two().await;
+    // Both play the same version at the same time.
+    let anna2 = a.play("flower_hill.save", 2000, "anna-2");
+    let ben2 = b.play("flower_hill.2.save", 2100, "ben-2");
+    a.e.step().await;
+    b.e.step().await;
+    a.e.catch_up().await;
+    b.e.catch_up().await;
+    let aw = a.world(&w).await;
+    assert!(matches!(aw.state, WorldState::TwoVersions), "{:?}", aw.state);
+    assert!(matches!(b.world(&w).await.state, WorldState::TwoVersions));
+    let fork = aw.fork.unwrap();
+    assert_eq!(fork.heads.len(), 2);
+    let bens = fork.heads.iter().find(|h| h.by == "Ben").unwrap().id.clone();
+    // Nothing was placed during the fork.
+    assert_eq!(a.read("flower_hill.save").unwrap(), anna2);
+    a.e.choose_version(&w, &bens).await.unwrap();
+    let aw = a.world(&w).await;
+    assert!(matches!(aw.state, WorldState::UpToDate), "{:?}", aw.state);
+    // A's own play stays in its slot; Ben's version goes into a new one.
+    assert_eq!(a.read("flower_hill.save").unwrap(), anna2);
+    assert_eq!(a.read("flower_hill.2.save").unwrap(), ben2);
+    assert_eq!(aw.slot.as_deref(), Some("flower_hill.2.save"));
+    b.sync().await;
+    assert!(matches!(b.world(&w).await.state, WorldState::UpToDate));
+    assert_eq!(b.read("flower_hill.2.save").unwrap(), ben2);
+    // Playing on from the chosen version is no new fork.
+    let ben3 = b.play("flower_hill.2.save", 3000, "ben-3");
+    b.sync().await;
+    a.sync().await;
+    assert!(matches!(a.world(&w).await.state, WorldState::UpToDate));
+    assert_eq!(a.read("flower_hill.2.save").unwrap(), ben3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn restore_makes_a_new_slot_and_overwrites_nothing() {
+    let a = dev("Anna", "1001").await;
+    for (f, t) in [("flower_hill.save", 10), ("flower_hill.2.save", 20), ("flower_hill.3.save", 30), ("flower_hill.7.save", 70)] {
+        a.save(f, t, f);
+    }
+    let old = make_save(FLOWER, STAMP, 5, b"older");
+    std::fs::write(a.backups.join("flower_hill.3-20261213-111928.save"), &old).unwrap();
+    a.sync().await;
+    let s = a.state().await;
+    assert_eq!(s.worlds.len(), 4);
+    let w3 = s.worlds.iter().find(|w| w.slot.as_deref() == Some("flower_hill.3.save")).unwrap();
+    let backup = w3.versions.iter().find(|v| v.id.starts_with("backup:")).expect("backup listed as a version").clone();
+    assert_eq!(backup.play_ticks, 5);
+    assert!(w3.versions[0].current);
+    let saves_before = files(&a.saves);
+    let backups_before = files(&a.backups);
+    a.e.restore_version(&w3.world, &backup.id).await.unwrap();
+    // With .2, .3 and .7 present the next slot is .4.
+    assert_eq!(a.read("flower_hill.4.save").unwrap(), old);
+    let mut after = files(&a.saves);
+    after.retain(|(n, _)| n != "flower_hill.4.save");
+    assert_eq!(after, saves_before);
+    assert_eq!(files(&a.backups), backups_before);
+    let s = a.state().await;
+    let restored = s.worlds.iter().find(|w| w.slot.as_deref() == Some("flower_hill.4.save")).unwrap();
+    assert!(!restored.shared && !restored.name_is_suggested);
+    assert!(restored.name.starts_with(&w3.name) && restored.name.ends_with(')'), "{}", restored.name);
+    // Restoring while the game has a world open is refused.
+    a.load("flower_hill.save", 10);
+    a.e.step().await;
+    assert!(matches!(a.e.restore_version(&w3.world, &backup.id).await, Err(dts_api::ActionError::GameRunning)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_game_next_to_an_earlier_world_is_noticed() {
+    let a = dev("Anna", "1001").await;
+    a.save("flower_hill.save", 1000, "first");
+    a.sync().await;
+    let first = a.only_world().await;
+    let w = a.world(&first).await;
+    assert!(w.name_is_suggested && w.name.starts_with("Flower Hill · started "), "{}", w.name);
+    assert!(matches!(w.state, WorldState::OnlyHere));
+    assert!(a.sink.notices.lock().unwrap().is_empty(), "saves found at the first start are no news");
+    a.save("flower_hill.2.save", 60, "neu");
+    a.e.step().await;
+    let s = a.state().await;
+    assert_eq!(s.worlds.len(), 2);
+    let n = a.sink.notices.lock().unwrap().clone();
+    assert!(
+        n.iter().any(|n| matches!(&n.kind, NoticeKind::NewGameStarted { earlier_world: Some(e), .. } if *e == first)),
+        "{n:?}"
+    );
+    a.e.dismiss_notice(&s.notices[0].id).await.unwrap();
+    assert!(a.state().await.notices.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn engine_restart_keeps_device_crew_and_worlds() {
+    let (store, a, _b, crew, w) = crew_of_two().await;
+    let device = a.e.device().await;
+    let data = a._dir.path().join("data");
+    let acc = a.saves.parent().unwrap().to_path_buf();
+    let running = Arc::new(AtomicBool::new(false));
+    let r = running.clone();
+    let cfg = EngineConfig {
+        secrets: Secrets::File(data.join("secrets.json")),
+        data_dir: data,
+        game_dir: Some(acc),
+        log_file: None,
+        steam_dir: None,
+        timings: timings(),
+        app_version: "test".into(),
+        platform: "windows".into(),
+        game_running: Some(Arc::new(move || r.load(Ordering::SeqCst))),
+        system_language: Some(Language::De),
+    };
+    a.e.stop();
+    let e2 = Engine::new(cfg, builtin_connectors(), Arc::new(Rec::default())).await.unwrap();
+    e2.catch_up().await;
+    let s = e2.get_state().await;
+    assert_eq!(s.device, device);
+    assert_eq!(s.crews.len(), 1);
+    assert_eq!(s.crews[0].crew, crew);
+    let wv = s.worlds.iter().find(|x| x.world == w).unwrap();
+    assert!(wv.shared && matches!(wv.state, WorldState::UpToDate), "{:?}", wv.state);
+    drop(store);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_games_are_shared_automatically_when_set() {
+    let (_store, a, b, _crew, _w) = crew_of_two().await;
+    let mut s = a.state().await.settings;
+    s.share_new_automatically = true;
+    a.e.set_settings(s).await.unwrap();
+    let valley = make_save("sites/valley/valley.toml", [1; 8], 30, b"valley-new");
+    std::fs::write(a.saves.join("valley.save"), &valley).unwrap();
+    a.e.step().await;
+    let new = a.state().await.worlds.into_iter().find(|w| w.site == "valley").unwrap();
+    assert!(new.shared, "{:?}", new.state);
+    // B has never been on Valley: the world is listed but can't be placed yet (spec §6.3).
+    b.sync().await;
+    let bw = b.world(&new.world).await;
+    assert!(matches!(bw.state, WorldState::CantPlace { needs_update: false, .. }), "{:?}", bw.state);
+    assert_eq!(b.read("valley.save"), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn background_tasks_carry_a_save_across_on_their_own() {
+    let (_store, a, b, _crew, w) = crew_of_two().await;
+    a.e.start();
+    b.e.start();
+    let anna2 = a.play("flower_hill.save", 2000, "anna-2");
+    // The poller runs once at start; nudge B's catch up as the 60 s timer would.
+    for _ in 0..40 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        b.e.catch_up().await;
+        if b.read("flower_hill.2.save").as_deref() == Some(anna2.as_slice()) {
+            break;
+        }
+    }
+    assert_eq!(b.read("flower_hill.2.save").unwrap(), anna2);
+    assert!(matches!(b.world(&w).await.state, WorldState::UpToDate));
+    a.e.stop();
+    b.e.stop();
+}
