@@ -1,50 +1,51 @@
-/* Own inline SVG icons (from the look study): 24-unit grid, 1.7 stroke, round caps. */
-export const IP: Record<string, string> = {
-  worlds: '<path d="M3 18l5-7 4 5 3-4 6 6z"/><circle cx="16.5" cy="6.5" r="2"/>',
-  crew: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><circle cx="17" cy="9" r="2.4"/><path d="M16.4 13.8c2.4.2 4 1.8 4.6 4.7"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
-  check: '<path d="M5 12.5l4.2 4.2L19 7"/>',
-  checkc: '<circle cx="12" cy="12" r="9"/><path d="M7.8 12.3l2.9 2.9 5.5-5.6"/>',
-  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
-  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
-  pc: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/>',
-  pad: '<path d="M7 8h10a4 4 0 014 4v1.5a3 3 0 01-5.3 1.9L14.5 14h-5l-1.2 1.4A3 3 0 013 13.5V12a4 4 0 014-4z"/><path d="M7.5 10.5v3M6 12h3"/><circle cx="15.5" cy="11" r=".6"/><circle cx="17.5" cy="12.8" r=".6"/>',
-  fork: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10M6 10c0 4 12 3 12 7"/>',
-  share: '<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.3 10.8l7.4-4M8.3 13.2l7.4 4"/>',
-  link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
-  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
-  renew: '<path d="M20 11a8 8 0 00-14.3-4.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0014.3 4.3L20 15.5"/><path d="M20 20v-4.5h-4.5"/>',
-  cloud: '<path d="M7 18h10.5a4 4 0 00.6-8 6 6 0 00-11.4-1.6A4.8 4.8 0 007 18z"/>',
-  folder: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
-  warn: '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.2v.3"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.3"/>',
-  chev: '<path d="M9 5l7 7-7 7"/>',
-  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
-  pencil: '<path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 013 3L8 18.5z"/><path d="M13.5 7l3.5 3.5"/>',
-  history: '<path d="M3.5 12a8.5 8.5 0 102.5-6"/><path d="M3 4v4h4"/><path d="M12 8v4.5l3 2"/>',
-  ext: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h4"/>',
-  puzzle: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
-  pcoff: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4M9.5 8l5 4M14.5 8l-5 4"/>',
-  personx: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-4 3.2-6 6.5-6 1.4 0 2.6.3 3.6 1"/><path d="M16 15l5 5M21 15l-5 5"/>',
-  close: '<path d="M6 6l12 12M18 6L6 18"/>',
-  min: '<path d="M4 12h16"/>',
-  max: '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  paste: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
-  person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/>',
-  map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
-  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M14 9l2 2"/>',
-  power: '<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1011.4 0"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2"/>',
-  disk: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v5h8V4M8 20v-6h8v6"/>',
-  restore: '<path d="M4 12a8 8 0 108-8"/><path d="M4 4v5h5"/><path d="M12 8v4l2.5 2.5"/>',
-  steamless: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/>',
-  wifi: '<path d="M2.5 9a14 14 0 0119 0M5.5 12.3a9.5 9.5 0 0113 0M8.6 15.6a5 5 0 016.8 0"/><circle cx="12" cy="19" r=".8"/>',
-  battery: '<rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M21.5 10.5v3"/><rect x="4.5" y="9" width="10" height="6" rx="1" fill="currentColor" stroke="none"/>',
-  speaker: '<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 010 6"/>',
-  chevup: '<path d="M6 15l6-6 6 6"/>',
-  invite: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/>',
-  peg: '<path d="M8 5v17" stroke-width="2.4"/><path d="M8.6 2.2l12.4 4.3-12.4 4.3z" stroke-width="1" style="fill:var(--accent)"/>',
-  logo: '<path d="M4 17l4.5-6.5L12 15l2.5-3.5L20 17z" fill="currentColor" stroke="none"/><path d="M15 6.5a2 2 0 104 0 2 2 0 10-4 0" fill="currentColor" stroke="none"/>'
+/* UI icons: Phosphor Icons (MIT, @phosphor-icons/core), 256-unit grid, filled outlines in currentColor.
+   Bold everywhere in the app; Regular only for the window caption glyphs (thin, as Windows draws them);
+   Duotone for the site flag, whose pennant takes the accent colour. Only the files imported here end up in the bundle. */
+import worlds from '@phosphor-icons/core/bold/mountains-bold.svg?raw';
+import crew from '@phosphor-icons/core/bold/users-bold.svg?raw';
+import settings from '@phosphor-icons/core/bold/gear-six-bold.svg?raw';
+import check from '@phosphor-icons/core/bold/check-bold.svg?raw';
+import checkc from '@phosphor-icons/core/bold/check-circle-bold.svg?raw';
+import up from '@phosphor-icons/core/bold/arrow-up-bold.svg?raw';
+import down from '@phosphor-icons/core/bold/arrow-down-bold.svg?raw';
+import clock from '@phosphor-icons/core/bold/clock-bold.svg?raw';
+import pc from '@phosphor-icons/core/bold/desktop-bold.svg?raw';
+import pad from '@phosphor-icons/core/bold/game-controller-bold.svg?raw';
+import fork from '@phosphor-icons/core/bold/git-fork-bold.svg?raw';
+import share from '@phosphor-icons/core/bold/share-network-bold.svg?raw';
+import copy from '@phosphor-icons/core/bold/copy-bold.svg?raw';
+import renew from '@phosphor-icons/core/bold/arrows-clockwise-bold.svg?raw';
+import cloud from '@phosphor-icons/core/bold/cloud-bold.svg?raw';
+import folder from '@phosphor-icons/core/bold/folder-bold.svg?raw';
+import warn from '@phosphor-icons/core/bold/warning-bold.svg?raw';
+import info from '@phosphor-icons/core/bold/info-bold.svg?raw';
+import chev from '@phosphor-icons/core/bold/caret-right-bold.svg?raw';
+import back from '@phosphor-icons/core/bold/arrow-left-bold.svg?raw';
+import pencil from '@phosphor-icons/core/bold/pencil-simple-bold.svg?raw';
+import ext from '@phosphor-icons/core/bold/arrow-square-out-bold.svg?raw';
+import puzzle from '@phosphor-icons/core/bold/puzzle-piece-bold.svg?raw';
+import pcoff from '@phosphor-icons/core/bold/plugs-bold.svg?raw';
+import personx from '@phosphor-icons/core/bold/user-minus-bold.svg?raw';
+import manager from '@phosphor-icons/core/bold/user-gear-bold.svg?raw';
+import close from '@phosphor-icons/core/bold/x-bold.svg?raw';
+import plus from '@phosphor-icons/core/bold/plus-bold.svg?raw';
+import map from '@phosphor-icons/core/bold/map-trifold-bold.svg?raw';
+import power from '@phosphor-icons/core/bold/power-bold.svg?raw';
+import restore from '@phosphor-icons/core/bold/clock-counter-clockwise-bold.svg?raw';
+import invite from '@phosphor-icons/core/bold/envelope-simple-bold.svg?raw';
+import steam from '@phosphor-icons/core/bold/steam-logo-bold.svg?raw';
+import lang from '@phosphor-icons/core/bold/translate-bold.svg?raw';
+import peg from '@phosphor-icons/core/duotone/flag-pennant-duotone.svg?raw';
+import winmin from '@phosphor-icons/core/regular/minus.svg?raw';
+import winmax from '@phosphor-icons/core/regular/square.svg?raw';
+import winclose from '@phosphor-icons/core/regular/x.svg?raw';
+
+// Keep only the shapes; Icon.svelte draws the <svg> around them. The duotone layer gets a class so CSS can colour it.
+const inner = (svg: string) => svg.replace(/^\s*<svg[^>]*>|<\/svg>\s*$/g, '').replace(/ opacity="0\.2"/g, ' class="duo"');
+
+const raw: Record<string, string> = {
+  worlds, crew, settings, check, checkc, up, down, clock, pc, pad, fork, share, copy, renew, cloud, folder, warn, info, chev, back,
+  pencil, ext, puzzle, pcoff, personx, manager, close, plus, map, power, restore, invite, steam, lang, peg, winmin, winmax, winclose
 };
+
+export const IP: Record<string, string> = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, inner(v)]));

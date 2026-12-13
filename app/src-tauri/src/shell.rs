@@ -147,7 +147,7 @@ pub fn run() {
             let menu = Menu::with_items(app, &[&status, &sep1, &open, &sep2, &quit])?;
             *sink.tray_texts.lock().unwrap() = Some((status, open, quit));
             TrayIconBuilder::with_id("main")
-                .icon(tauri::include_image!("icons/32x32.png"))
+                .icon(tauri::include_image!("icons/tray.png"))
                 .tooltip("Dirt Town Sync")
                 .menu(&menu)
                 .show_menu_on_left_click(false)

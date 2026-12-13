@@ -18,8 +18,8 @@
   <span class="appicon" data-tauri-drag-region><AppIcon /></span>
   <span class="tb-title" data-tauri-drag-region>Dirt Town Sync</span>
   <span class="caption">
-    <button type="button" aria-label={t('Minimize')} onclick={() => win('minimize')}><Icon name="min" /></button>
-    <button type="button" aria-label={t('Maximize')} onclick={() => win('toggleMaximize')}><Icon name="max" /></button>
-    <button type="button" class="x" aria-label={t('Close')} onclick={() => win('close')}><Icon name="close" /></button>
+    <button type="button" aria-label={t('Minimize')} onclick={() => win('minimize')}><Icon name="winmin" /></button>
+    <button type="button" aria-label={t('Maximize')} onclick={() => win('toggleMaximize')}><Icon name="winmax" /></button>
+    <button type="button" class="x" aria-label={t('Close')} onclick={() => win('close')}><Icon name="winclose" /></button>
   </span>
 </div>

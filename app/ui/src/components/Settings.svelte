@@ -23,14 +23,14 @@
   <div class="section" style="margin-top:0"><h3>{t('Game')}</h3>
     {#if app.game.found}
       <div class="setrow"><Icon name="checkc" /><div class="grow"><b>{t('Dirt Town {v} found', { v: app.game.version ?? '' })}</b><div class="desc">{t('Saves: {p}', { p: app.game.saves_folder ?? '' })}</div></div></div>
-      <div class="setrow"><Icon name="person" /><div class="grow"><b>{t('Steam account')}</b><div class="desc">{app.game.account_id} · {t('the account that last played on this {d}', { d: t('PC') })}</div></div></div>
-      <div class="setrow"><Icon name="info" /><div class="grow"><b>{t('Game language')}</b><div class="desc">{t('{l}, as set in the game. Hints use the game’s own words, like “{load}”.', { l: gameLang, load: gw })}</div></div></div>
+      <div class="setrow"><Icon name="steam" /><div class="grow"><b>{t('Steam account')}</b><div class="desc">{app.game.account_id} · {t('the account that last played on this {d}', { d: t('PC') })}</div></div></div>
+      <div class="setrow"><Icon name="lang" /><div class="grow"><b>{t('Game language')}</b><div class="desc">{t('{l}, as set in the game. Hints use the game’s own words, like “{load}”.', { l: gameLang, load: gw })}</div></div></div>
     {:else}
       <div class="setrow"><Icon name="warn" /><div class="grow"><b>{t('Dirt Town wasn’t found on this PC.')}</b><div class="desc">{t('Start the game once, or choose its save folder.')}</div></div></div>
     {/if}
   </div>
   <div class="section"><h3>{t('Language')}</h3>
-    <div class="setrow"><Icon name="info" /><div class="grow"><b>{t('Language')}</b><div class="desc">{t('System follows the language of this PC.')}</div></div>
+    <div class="setrow"><Icon name="lang" /><div class="grow"><b>{t('Language')}</b><div class="desc">{t('System follows the language of this PC.')}</div></div>
       <select class="langsel" aria-label={t('Language')} value={langChoice} onchange={(e) => pickLang(e.currentTarget.value)}>
         <option value="system">{t('System')}</option><option value="en">English</option><option value="de">Deutsch</option></select></div></div>
   <div class="section"><h3>{t('Sharing')}</h3>

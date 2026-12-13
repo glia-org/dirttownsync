@@ -1,2 +1,3 @@
 <script lang="ts"></script>
-<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#17160f" /><g fill="#f5b800" transform="translate(12 12.4) scale(1.12) translate(-12 -10.75)"><path d="M4 17l4.5-6.5L12 15l2.5-3.5L20 17z" /><circle cx="17" cy="6.5" r="2" /></g></svg>
+<!-- App icon, 16-px master of the benched hill (brand/icon-16.svg): every edge on whole pixels. -->
+<svg viewBox="0 0 16 16" aria-hidden="true"><defs><clipPath id="cbench16"><rect x="0" y="0" width="16" height="16" rx="3"/></clipPath></defs><rect x="0" y="0" width="16" height="16" rx="3" fill="#26241d"/><g clip-path="url(#cbench16)"><path d="M0,6C1,4 2,3 3,3C4,3 5,4 6,5L6,16L0,16Z" fill="#8f6a10"/><path d="M0,11C2,9 3,6 5,5C6,4 7,4 8,5C8,5 9,5 9,5V8H12V11H16V16H0Z" fill="#f5b800"/></g></svg>

@@ -79,7 +79,7 @@
           <div class="t-cap mcol">{t('Game {v}', { v: (m.game_version ?? '') + (m.update_waiting ? ' · ' + t('update waiting in Steam') : '') })}<br>{t('Mods: {m}', { m: mods(m) })}</div>
           {#if c.me_manager && !drive}
             <span class="mact">
-              {#if !m.manager}<button class="btn subtle" onclick={() => askDialog({ kind: 'make_manager', crew: c.crew, device: m.device })}><Icon name="person" />{t('Make manager…')}</button>{/if}
+              {#if !m.manager}<button class="btn subtle" onclick={() => askDialog({ kind: 'make_manager', crew: c.crew, device: m.device })}><Icon name="manager" />{t('Make manager…')}</button>{/if}
               {#if !m.is_me}<button class="btn subtle" onclick={() => askDialog({ kind: 'remove', crew: c.crew, device: m.device })}><Icon name="personx" />{t('Remove…')}</button>
               {:else if m.manager && managers.length > 1}<button class="btn subtle" onclick={() => askDialog({ kind: 'step_down', crew: c.crew })}>{t('Step down…')}</button>{/if}
             </span>
