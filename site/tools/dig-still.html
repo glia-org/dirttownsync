@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<!-- Used by make-media.sh to render assets/img/dig-still.webp: the WebGL piece, posed, at 980 x 450 -->
+<link rel="stylesheet" href="../assets/site.css">
+<style>body{margin:0;background:#d9c6a3 url(../assets/img/contours.svg) 0 0/1200px 800px}.dig .dig-bar,.dig .dig-top,.dig .dig-fallback{display:none!important}.dig{margin:0!important;max-width:none!important}.dig .dig-stage{width:980px;height:450px;margin:0}</style>
+<body>
+<div class="dig" id="d"><div class="dig-stage"><canvas></canvas><div class="dig-hit"></div></div></div>
+<script src="../assets/dig.js"></script>
+<script>addEventListener('load',function(){var d=document.getElementById('d');var a=window.DirtDig.init(d);if(a)a.still()})</script>

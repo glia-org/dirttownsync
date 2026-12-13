@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><body><pre id="o">pending</pre><script>
+// Helper for make-media.sh: turns a PNG into a WebP in headless Edge (no converter is installed) and prints it as base64 into the DOM.
+const q = new URLSearchParams(location.search);
+const im = document.createElement('img');
+im.onload = () => {
+  const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+  c.getContext('2d').drawImage(im, 0, 0);
+  document.getElementById('o').textContent = 'DATA:' + c.toDataURL('image/webp', parseFloat(q.get('q') || '0.9')).split(',')[1];
+};
+im.onerror = () => { document.getElementById('o').textContent = 'ERROR'; };
+im.src = q.get('src');
+document.body.appendChild(im);
+</script>
