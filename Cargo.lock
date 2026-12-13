@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "dirttown-sync"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -963,7 +963,7 @@ dependencies = [
 
 [[package]]
 name = "dts-api"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "serde",
@@ -973,7 +973,7 @@ dependencies = [
 
 [[package]]
 name = "dts-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "chrono",
@@ -995,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "dts-store-cloudflare"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "dts-api",
