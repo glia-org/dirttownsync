@@ -34,7 +34,7 @@ pub struct Timings {
     pub poll: Duration,
     /// Catch up with every crew while the window is visible or the game is running.
     pub poll_active: Duration,
-    /// Claim renewal while a shared world is open.
+    /// Claim renewal while a shared world is open (its own task, independent of transfers).
     pub renew: Duration,
     /// A claim not renewed for this long (storage clock) stopped responding.
     pub stale: Duration,
@@ -57,7 +57,7 @@ impl Default for Timings {
             watch: Duration::from_secs(2),
             poll: Duration::from_secs(60),
             poll_active: Duration::from_secs(10),
-            renew: Duration::from_secs(60),
+            renew: Duration::from_secs(30),
             stale: Duration::from_secs(120),
             lapse: Duration::from_secs(600),
             member_every: Duration::from_secs(300),
@@ -208,13 +208,55 @@ struct MyClaim {
     since: String,
     taken_over_from: Option<String>,
     taken_over_at: Option<Instant>,
+}
+
+/// What the renewal task needs to renew this PC's claim without the engine lock.
+struct Renewal {
+    store: Arc<dyn CrewStore>,
+    crew: String,
+    file: ClaimFile,
+    /// The last successful write (by a round or by the renewal task).
     written: Instant,
+    /// The storage's clock when last asked, for `renewed_at`.
+    clock: Option<(DateTime<Utc>, Instant)>,
 }
 
 #[derive(Debug, Clone)]
 enum Pending {
     Waiting { from: String },
     CantPlace { from: String, needs_update: bool },
+}
+
+/// A save read and ready to travel; owns everything the network part needs.
+struct UploadJob {
+    world: String,
+    crew: String,
+    store: Arc<dyn CrewStore>,
+    parent: Option<String>,
+    tick: u64,
+    format: u32,
+    game: GameFacts,
+    mods: Vec<ModFact>,
+    device: String,
+    player: String,
+    hosted: bool,
+    sha: String,
+    bytes: Vec<u8>,
+}
+
+/// A newer version chosen for placing, up to the download.
+struct PlaceJob {
+    crew: String,
+    world: String,
+    store: Arc<dyn CrewStore>,
+    head: VersionFile,
+    main: String,
+    target: String,
+    overwrite: bool,
+    arrived: bool,
+    /// The world and its slot as planned; a changed state after the download cancels the placing.
+    planned: LocalWorld,
+    slot_sha: Option<String>,
 }
 
 struct Inner {
@@ -404,6 +446,10 @@ pub struct Engine {
     probe: RunningProbe,
     system_language: Language,
     inner: Mutex<Inner>,
+    /// The live claim as the renewal task sees it; never held across an await.
+    renewal: StdMutex<Option<Renewal>>,
+    /// Serialises every write of this PC's claim file.
+    claim_io: Mutex<()>,
     snapshot: StdMutex<AppState>,
     tasks: StdMutex<Vec<tokio::task::JoinHandle<()>>>,
     /// The app's window is visible (set by the shell).
@@ -455,6 +501,8 @@ impl Engine {
             probe,
             system_language,
             inner: Mutex::new(inner),
+            renewal: StdMutex::new(None),
+            claim_io: Mutex::new(()),
             snapshot: StdMutex::new(AppState::default()),
             tasks: StdMutex::new(Vec::new()),
             visible: AtomicBool::new(false),
@@ -506,6 +554,17 @@ impl Engine {
                     _ = tokio::time::sleep(wait) => {}
                     _ = poke.poke.notified() => {}
                 }
+            }
+        }));
+        // The claim is renewed on its own: not behind a transfer, a poll or the engine lock.
+        let weak: Weak<Engine> = Arc::downgrade(self);
+        tasks.push(tokio::spawn(async move {
+            loop {
+                let Some(e) = weak.upgrade() else { break };
+                e.renew_claim().await;
+                let tick = (e.cfg.timings.renew / 4).max(Duration::from_millis(10));
+                drop(e);
+                tokio::time::sleep(tick).await;
             }
         }));
     }
@@ -835,73 +894,86 @@ impl Engine {
         }
     }
 
-    /// One watcher round: game state, uploads, claims, waiting placements.
+    /// One watcher round: game state, uploads, claims, waiting placements. Transfers run without
+    /// the engine lock.
     pub async fn step(&self) {
-        let mut g = self.inner.lock().await;
-        let (live, started) = self.refresh_game(&mut g);
-        // Share new games automatically (setting), with the first crew that is reachable.
-        let fresh = std::mem::take(&mut g.fresh_worlds);
-        if g.settings.share_new_automatically {
-            if let Some(crew) = g.crews.iter().find(|(_, c)| c.status == CrewStatus::Ok).map(|(id, _)| id.clone()) {
-                for w in fresh {
-                    let _ = self.share_locked(&mut g, &w, &crew).await;
-                }
-            }
-        }
-        // Mod and game version warnings (amendments).
-        let mut warn: Vec<String> = Vec::new();
-        if started {
-            warn.extend(g.worlds.iter().filter(|w| w.crew.is_some() && !g.world_warnings(w).is_empty()).map(|w| w.world.clone()));
-        }
-        for ev in &live {
-            if let LogEvent::Loaded { slot, .. } = ev {
-                if let Some(w) = g.worlds.iter().find(|w| w.slot.as_ref() == Some(slot) && w.crew.is_some()) {
-                    if !g.world_warnings(w).is_empty() {
-                        warn.push(w.world.clone());
+        {
+            let mut g = self.inner.lock().await;
+            let (live, started) = self.refresh_game(&mut g);
+            // Share new games automatically (setting), with the first crew that is reachable.
+            let fresh = std::mem::take(&mut g.fresh_worlds);
+            if g.settings.share_new_automatically {
+                if let Some(crew) = g.crews.iter().find(|(_, c)| c.status == CrewStatus::Ok).map(|(id, _)| id.clone()) {
+                    for w in fresh {
+                        let _ = self.share_locked(&mut g, &w, &crew).await;
                     }
                 }
             }
-        }
-        for w in warn {
-            g.push_notice(NoticeKind::ModWarning { world: w }, &*self.sink);
-        }
-        // This PC's game facts changed: tell the crew now, not at the next poll.
-        let ids: Vec<String> = g.crews.keys().cloned().collect();
-        for id in ids {
-            if Self::store_of(&g, &id).is_none() {
-                continue;
+            // Mod and game version warnings (amendments).
+            let mut warn: Vec<String> = Vec::new();
+            if started {
+                warn.extend(g.worlds.iter().filter(|w| w.crew.is_some() && !g.world_warnings(w).is_empty()).map(|w| w.world.clone()));
             }
-            let key = serde_json::to_string(&(&g.facts(), &g.game.mod_facts, g.me())).unwrap_or_default();
-            if g.crews[&id].member_written.as_ref().is_some_and(|(_, k)| *k != key) {
-                self.write_member(&mut g, &id, true).await;
+            for ev in &live {
+                if let LogEvent::Loaded { slot, .. } = ev {
+                    if let Some(w) = g.worlds.iter().find(|w| w.slot.as_ref() == Some(slot) && w.crew.is_some()) {
+                        if !g.world_warnings(w).is_empty() {
+                            warn.push(w.world.clone());
+                        }
+                    }
+                }
+            }
+            for w in warn {
+                g.push_notice(NoticeKind::ModWarning { world: w }, &*self.sink);
+            }
+            // This PC's game facts changed: tell the crew now, not at the next poll.
+            let ids: Vec<String> = g.crews.keys().cloned().collect();
+            for id in ids {
+                if Self::store_of(&g, &id).is_none() {
+                    continue;
+                }
+                let key = serde_json::to_string(&(&g.facts(), &g.game.mod_facts, g.me())).unwrap_or_default();
+                if g.crews[&id].member_written.as_ref().is_some_and(|(_, k)| *k != key) {
+                    self.write_member(&mut g, &id, true).await;
+                }
             }
         }
-        self.upload_changed(&mut g).await;
-        self.update_claim(&mut g).await;
-        if !g.pending.is_empty() {
-            let waiting: Vec<(String, String)> = g
-                .pending
+        self.upload_changed().await;
+        let waiting: Vec<(String, String)> = {
+            let mut g = self.inner.lock().await;
+            self.update_claim(&mut g).await;
+            g.pending
                 .keys()
                 .filter_map(|w| g.worlds.iter().find(|x| x.world == *w).and_then(|x| x.crew.clone().map(|c| (c, w.clone()))))
-                .collect();
-            for (crew, world) in waiting {
-                self.place_world(&mut g, &crew, &world).await;
-            }
+                .collect()
+        };
+        for (crew, world) in waiting {
+            self.place_world_unlocked(&crew, &world).await;
         }
+        let mut g = self.inner.lock().await;
         self.publish(&mut g);
     }
 
     // ------------------------------------------------------------ uploads
 
-    async fn upload_changed(&self, g: &mut Inner) {
-        for i in 0..g.worlds.len() {
-            let w = &g.worlds[i];
+    /// Uploads every changed save of a shared world. The engine lock is held only to decide and to
+    /// record the result, not while the bytes travel.
+    async fn upload_changed(&self) {
+        let mut i = 0;
+        loop {
+            let mut g = self.inner.lock().await;
+            if i >= g.worlds.len() {
+                return;
+            }
+            let idx = i;
+            i += 1;
+            let w = &g.worlds[idx];
             let (Some(crew), Some(slot)) = (w.crew.clone(), w.slot.clone()) else { continue };
             let Some(info) = g.slots.get(&slot) else { continue };
             if info.sha256 == w.last_sha256 || info.header.is_none() || info.changed_at.elapsed() < self.cfg.timings.settle {
                 continue;
             }
-            if Self::store_of(g, &crew).is_none() {
+            if Self::store_of(&g, &crew).is_none() {
                 continue;
             }
             let known = g.crews[&crew]
@@ -911,67 +983,112 @@ impl Engine {
                 .and_then(|vs| vs.iter().find(|(_, v)| v.sha256 == info.sha256).map(|(p, _)| p.clone()));
             if let Some(p) = known {
                 let sha = info.sha256.clone();
-                let w = &mut g.worlds[i];
+                let w = &mut g.worlds[idx];
                 w.last_version = Some(p);
                 w.last_sha256 = sha;
                 g.save_worlds();
                 continue;
             }
-            if let Err(e) = self.upload(g, i).await {
-                self.store_failed(g, &crew, e);
+            let job = match self.upload_prepare(&mut g, idx) {
+                Ok(Some(job)) => job,
+                Ok(None) => continue,
+                Err(e) => {
+                    self.store_failed(&mut g, &crew, e);
+                    continue;
+                }
+            };
+            drop(g);
+            let r = Self::upload_run(&job).await;
+            let mut g = self.inner.lock().await;
+            if let Err(e) = self.upload_finish(&mut g, job, r) {
+                self.store_failed(&mut g, &crew, e);
             }
+            self.publish(&mut g);
         }
     }
 
-    /// Uploads the world's slot as a new version (spec §6.2).
-    async fn upload(&self, g: &mut Inner, idx: usize) -> Result<(), StoreError> {
+    /// Reads the world's slot and marks the world as sending. `None`: nothing to do.
+    fn upload_prepare(&self, g: &mut Inner, idx: usize) -> Result<Option<UploadJob>, StoreError> {
         let w = g.worlds[idx].clone();
-        let (Some(crew), Some(slot), Some(paths)) = (w.crew.clone(), w.slot.clone(), g.game.paths.clone()) else { return Ok(()) };
+        let (Some(crew), Some(slot), Some(paths)) = (w.crew.clone(), w.slot.clone(), g.game.paths.clone()) else { return Ok(None) };
+        if g.transfers.contains_key(&w.world) {
+            return Ok(None); // another round is moving this world already
+        }
         let store = Self::store_of(g, &crew).ok_or(StoreError::Network)?;
         let bytes = std::fs::read(paths.saves().join(&slot)).map_err(|e| StoreError::Other(e.to_string()))?;
-        let Some(h) = parse_header(&bytes) else { return Ok(()) };
+        let Some(h) = parse_header(&bytes) else { return Ok(None) };
         let sha = sha256_hex(&bytes);
         g.transfers.insert(w.world.clone(), WorldState::Sending { fraction: 0.0 });
         self.publish(g);
-        let r = async {
-            match store.write_new(&blob_path(&w.world, &sha), &bytes).await {
-                Ok(()) | Err(StoreError::AlreadyExists) => {}
-                Err(e) => return Err(e),
-            }
-            let uploaded_at = store.now().await?;
-            let v = VersionFile {
-                world: w.world.clone(),
-                parent: w.last_version.clone(),
-                sha256: sha.clone(),
-                size: bytes.len() as u64,
-                tick: h.tick as u64,
-                format: h.format,
-                game: g.facts(),
-                mods: g.game.mod_facts.clone(),
-                device: g.device.clone(),
-                player: g.me(),
-                with: None,
-                uploaded_at,
-                hosted: g.game.session.hosting,
-            };
-            let path = version_path(&w.world, v.tick, &g.device, &sha);
-            match store.write_new(&path, &serde_json::to_vec_pretty(&v).unwrap()).await {
-                Ok(()) | Err(StoreError::AlreadyExists) => {}
-                Err(e) => return Err(e),
-            }
-            Ok((path, v))
+        Ok(Some(UploadJob {
+            world: w.world.clone(),
+            crew,
+            store,
+            parent: w.last_version.clone(),
+            tick: h.tick as u64,
+            format: h.format,
+            game: g.facts(),
+            mods: g.game.mod_facts.clone(),
+            device: g.device.clone(),
+            player: g.me(),
+            hosted: g.game.session.hosting,
+            sha,
+            bytes,
+        }))
+    }
+
+    /// The network part of an upload; needs no engine state.
+    async fn upload_run(job: &UploadJob) -> Result<(String, VersionFile), StoreError> {
+        match job.store.write_new(&blob_path(&job.world, &job.sha), &job.bytes).await {
+            Ok(()) | Err(StoreError::AlreadyExists) => {}
+            Err(e) => return Err(e),
         }
-        .await;
-        g.transfers.remove(&w.world);
+        let uploaded_at = job.store.now().await?;
+        let v = VersionFile {
+            world: job.world.clone(),
+            parent: job.parent.clone(),
+            sha256: job.sha.clone(),
+            size: job.bytes.len() as u64,
+            tick: job.tick,
+            format: job.format,
+            game: job.game.clone(),
+            mods: job.mods.clone(),
+            device: job.device.clone(),
+            player: job.player.clone(),
+            with: None,
+            uploaded_at,
+            hosted: job.hosted,
+        };
+        let path = version_path(&job.world, v.tick, &job.device, &job.sha);
+        match job.store.write_new(&path, &serde_json::to_vec_pretty(&v).unwrap()).await {
+            Ok(()) | Err(StoreError::AlreadyExists) => {}
+            Err(e) => return Err(e),
+        }
+        Ok((path, v))
+    }
+
+    fn upload_finish(&self, g: &mut Inner, job: UploadJob, r: Result<(String, VersionFile), StoreError>) -> Result<(), StoreError> {
+        g.transfers.remove(&job.world);
         let (path, v) = r?;
-        let c = g.crews.get_mut(&crew).unwrap();
-        c.cache.versions.entry(w.world.clone()).or_default().insert(path.clone(), v);
-        c.cache.blobs.entry(w.world.clone()).or_default().insert(sha.clone());
-        let lw = &mut g.worlds[idx];
-        lw.last_version = Some(path);
-        lw.last_sha256 = sha;
-        g.save_worlds();
+        let Some(c) = g.crews.get_mut(&job.crew) else { return Ok(()) };
+        c.cache.versions.entry(job.world.clone()).or_default().insert(path.clone(), v);
+        c.cache.blobs.entry(job.world.clone()).or_default().insert(job.sha.clone());
+        // The world may have been unshared or removed while the bytes travelled.
+        if let Some(idx) = g.world_idx(&job.world).filter(|i| g.worlds[*i].crew.as_deref() == Some(job.crew.as_str())) {
+            let lw = &mut g.worlds[idx];
+            lw.last_version = Some(path);
+            lw.last_sha256 = job.sha;
+            g.save_worlds();
+        }
         Ok(())
+    }
+
+    /// Uploads the world's slot as a new version (spec §6.2), holding the lock throughout (for
+    /// actions; the watcher uses `upload_changed`).
+    async fn upload(&self, g: &mut Inner, idx: usize) -> Result<(), StoreError> {
+        let Some(job) = self.upload_prepare(g, idx)? else { return Ok(()) };
+        let r = Self::upload_run(&job).await;
+        self.upload_finish(g, job, r)
     }
 
     // ------------------------------------------------------------ claims (spec §6.4)
@@ -995,7 +1112,10 @@ impl Engine {
 
     async fn write_claim(&self, g: &mut Inner, crew: &str, file: &ClaimFile) -> Result<(), StoreError> {
         let store = Self::store_of(g, crew).ok_or(StoreError::Network)?;
-        store.write_own(&baton_path(&g.device), &serde_json::to_vec_pretty(file).unwrap()).await?;
+        {
+            let _io = self.claim_io.lock().await;
+            store.write_own(&baton_path(&g.device), &serde_json::to_vec_pretty(file).unwrap()).await?;
+        }
         let c = g.crews.get_mut(crew).unwrap();
         let written_at = c.cache.now();
         c.cache.claims.insert(file.device.clone(), SeenClaim { claim: file.clone(), written_at });
@@ -1003,9 +1123,59 @@ impl Engine {
         Ok(())
     }
 
+    /// Points the renewal task at the claim in `g.claim` (or at nothing).
+    fn sync_renewal(&self, g: &Inner) {
+        let mut slot = self.renewal.lock().unwrap();
+        let Some(c) = &g.claim else { return *slot = None };
+        let (Some(store), Some(crew)) = (Self::store_of(g, &c.crew), g.crews.get(&c.crew)) else { return *slot = None };
+        let same = |r: &Renewal| r.crew == c.crew && r.file.world.as_deref() == Some(&c.world) && r.file.since == c.since;
+        let written = slot.as_ref().filter(|r| same(r)).map(|r| r.written).unwrap_or_else(Instant::now);
+        let file = ClaimFile {
+            device: g.device.clone(),
+            world: Some(c.world.clone()),
+            since: c.since.clone(),
+            renewed_at: String::new(),
+            taken_over_from: c.taken_over_from.clone(),
+        };
+        *slot = Some(Renewal { store, crew: c.crew.clone(), file, written, clock: crew.cache.store_now });
+    }
+
+    /// Writes the claim again when `renew` has passed since the last write. Takes no engine lock
+    /// for the network call.
+    async fn renew_claim(&self) {
+        let _io = self.claim_io.lock().await;
+        let (store, crew, file) = {
+            let slot = self.renewal.lock().unwrap();
+            let Some(r) = slot.as_ref() else { return };
+            if r.written.elapsed() < self.cfg.timings.renew {
+                return;
+            }
+            let at = r.clock.map(|(t, at)| t + CDuration::from_std(at.elapsed()).unwrap_or_default()).unwrap_or_else(now);
+            (r.store.clone(), r.crew.clone(), ClaimFile { renewed_at: fmt_time(at), ..r.file.clone() })
+        };
+        if store.write_own(&baton_path(&file.device), &serde_json::to_vec_pretty(&file).unwrap()).await.is_err() {
+            return; // tried again at the next tick
+        }
+        if let Some(r) = self.renewal.lock().unwrap().as_mut() {
+            if r.crew == crew && r.file.world == file.world && r.file.since == file.since {
+                r.written = Instant::now();
+            }
+        }
+        // Keep the own copy of the claim current when the engine is free; otherwise the next
+        // catch up reads the file again.
+        if let Ok(mut g) = self.inner.try_lock() {
+            if let Some(c) = g.crews.get_mut(&crew) {
+                let written_at = c.cache.now();
+                c.cache.claims.insert(file.device.clone(), SeenClaim { claim: file.clone(), written_at });
+                c.cache.stamps.remove(&baton_path(&file.device));
+            }
+        }
+    }
+
     async fn update_claim(&self, g: &mut Inner) {
         let before = g.claim.as_ref().map(|c| (c.crew.clone(), c.world.clone(), c.since.clone()));
         self.update_claim_inner(g).await;
+        self.sync_renewal(g);
         let after = g.claim.as_ref().map(|c| (c.crew.clone(), c.world.clone(), c.since.clone()));
         if before != after {
             self.poke.notify_one();
@@ -1018,17 +1188,22 @@ impl Engine {
         let device = g.device.clone();
         if let (Some(c), Some((crew, world))) = (g.claim.clone(), desired.clone()) {
             if c.crew == crew && c.world == world {
-                if c.written.elapsed() >= self.cfg.timings.renew {
+                let due = self.renewal.lock().unwrap().as_ref().is_none_or(|r| r.written.elapsed() >= self.cfg.timings.renew);
+                if due {
                     let store_now = fmt_time(g.crews[&crew].cache.now());
                     let file = ClaimFile { device, world: Some(world), since: c.since.clone(), renewed_at: store_now, taken_over_from: c.taken_over_from.clone() };
                     if self.write_claim(g, &crew, &file).await.is_ok() {
-                        g.claim.as_mut().unwrap().written = Instant::now();
+                        if let Some(r) = self.renewal.lock().unwrap().as_mut() {
+                            r.written = Instant::now();
+                        }
                     }
                 }
                 return;
             }
         }
         if let Some(c) = g.claim.take() {
+            // The renewal task must not write the old claim after the release.
+            *self.renewal.lock().unwrap() = None;
             let t = fmt_time(g.crews.get(&c.crew).map(|x| x.cache.now()).unwrap_or_else(now));
             let file = ClaimFile { device: device.clone(), world: None, since: t.clone(), renewed_at: t, taken_over_from: None };
             let _ = self.write_claim(g, &c.crew, &file).await;
@@ -1037,7 +1212,7 @@ impl Engine {
             let t = fmt_time(g.crews[&crew].cache.now());
             let file = ClaimFile { device, world: Some(world.clone()), since: t.clone(), renewed_at: t.clone(), taken_over_from: None };
             if self.write_claim(g, &crew, &file).await.is_ok() {
-                g.claim = Some(MyClaim { crew, world, since: t, taken_over_from: None, taken_over_at: None, written: Instant::now() });
+                g.claim = Some(MyClaim { crew, world, since: t, taken_over_from: None, taken_over_at: None });
             }
         }
     }
@@ -1046,29 +1221,50 @@ impl Engine {
 
     /// Lists every crew, reads what is new, places newer versions, prunes.
     pub async fn catch_up(&self) {
-        let mut g = self.inner.lock().await;
-        self.refresh_game(&mut g);
-        let ids: Vec<String> = g.crews.keys().cloned().collect();
+        let ids: Vec<String> = {
+            let mut g = self.inner.lock().await;
+            self.refresh_game(&mut g);
+            g.crews.keys().cloned().collect()
+        };
         for id in ids {
-            self.catch_up_crew(&mut g, &id).await;
+            let worlds = {
+                let mut g = self.inner.lock().await;
+                self.catch_up_crew(&mut g, &id).await
+            };
+            let Some(worlds) = worlds else { continue };
+            // Downloads run without the engine lock.
+            for w in worlds {
+                self.place_world_unlocked(&id, &w).await;
+            }
+            let mut g = self.inner.lock().await;
+            self.prune(&mut g, &id).await;
         }
-        self.upload_changed(&mut g).await;
+        self.upload_changed().await;
+        let mut g = self.inner.lock().await;
         self.update_claim(&mut g).await;
         self.publish(&mut g);
     }
 
-    async fn catch_up_crew(&self, g: &mut Inner, crew: &str) {
+    /// Reads what is new in the crew's storage. Returns the worlds to place afterwards (`None`:
+    /// the crew could not be reached).
+    async fn catch_up_crew(&self, g: &mut Inner, crew: &str) -> Option<Vec<String>> {
         if !self.connect(g, crew).await {
-            return;
+            return None;
         }
-        let Some(store) = g.crews[crew].store.clone() else { return };
+        let store = g.crews[crew].store.clone()?;
         let entries = match store.list("").await {
             Ok(e) => e,
-            Err(e) => return self.store_failed(g, crew, e),
+            Err(e) => {
+                self.store_failed(g, crew, e);
+                return None;
+            }
         };
         let store_now = match store.now().await {
             Ok(t) => parse_time(&t).unwrap_or_else(now),
-            Err(e) => return self.store_failed(g, crew, e),
+            Err(e) => {
+                self.store_failed(g, crew, e);
+                return None;
+            }
         };
         {
             let c = g.crews.get_mut(crew).unwrap();
@@ -1187,11 +1383,7 @@ impl Engine {
         if renamed {
             g.save_worlds();
         }
-        let worlds: Vec<String> = g.crews[crew].cache.worlds.keys().cloned().collect();
-        for w in worlds {
-            self.place_world(g, crew, &w).await;
-        }
-        self.prune(g, crew).await;
+        Some(g.crews[crew].cache.worlds.keys().cloned().collect())
     }
 
     async fn write_member(&self, g: &mut Inner, crew: &str, force: bool) {
@@ -1224,19 +1416,45 @@ impl Engine {
         }
     }
 
-    /// Places the world's main head on this PC when it is newer and safe (spec §6.3, §4.3).
+    /// Places the world's main head on this PC when it is newer and safe (spec §6.3, §4.3),
+    /// holding the lock throughout (for actions; the rounds use `place_world_unlocked`).
     async fn place_world(&self, g: &mut Inner, crew: &str, world: &str) {
-        let Some((main, head, newest)) = g.main_head(crew, world) else { return };
+        let Some(job) = self.place_prepare(g, crew, world) else { return };
+        let bytes = job.store.read(&blob_path(world, &job.head.sha256)).await;
+        self.place_finish(g, job, bytes);
+    }
+
+    /// Like `place_world`, but the download runs without the engine lock.
+    async fn place_world_unlocked(&self, crew: &str, world: &str) {
+        let (job, bytes) = {
+            let mut g = self.inner.lock().await;
+            let Some(job) = self.place_prepare(&mut g, crew, world) else { return };
+            drop(g);
+            let bytes = job.store.read(&blob_path(world, &job.head.sha256)).await;
+            (job, bytes)
+        };
+        let mut g = self.inner.lock().await;
+        self.place_finish(&mut g, job, bytes);
+        self.publish(&mut g);
+    }
+
+    /// Decides whether and where the main head goes; marks the world as receiving. `None`: nothing
+    /// to download now.
+    fn place_prepare(&self, g: &mut Inner, crew: &str, world: &str) -> Option<PlaceJob> {
+        let (main, head, newest) = g.main_head(crew, world)?;
         if newest.fork {
             g.pending.remove(world);
-            return;
+            return None;
         }
-        let Some(wf) = g.crews[crew].cache.worlds.get(world).cloned() else { return };
+        if g.transfers.contains_key(world) {
+            return None; // another round is moving this world already
+        }
+        let wf = g.crews[crew].cache.worlds.get(world).cloned()?;
         let mut arrived = false;
         let idx = match g.world_idx(world) {
             Some(i) => {
                 if g.worlds[i].crew.as_deref() != Some(crew) {
-                    return;
+                    return None;
                 }
                 i
             }
@@ -1275,19 +1493,19 @@ impl Engine {
                 lw.last_sha256 = head.sha256.clone();
                 g.save_worlds();
             }
-            return;
+            return None;
         }
         if let Some(i) = &slot_info {
             if i.sha256 != w.last_sha256 {
-                return; // played here and not uploaded yet: upload first
+                return None; // played here and not uploaded yet: upload first
             }
         }
         if slot_info.is_none() && w.last_version.as_deref() == Some(&main) {
-            return; // removed in the game; place again only when something newer arrives
+            return None; // removed in the game; place again only when something newer arrives
         }
         if let Err(needs_update) = self.check_placeable(g, &head, &w.site) {
             g.pending.insert(world.to_string(), Pending::CantPlace { from: head.player.clone(), needs_update });
-            return;
+            return None;
         }
         let keep_old = slot_info.is_some()
             && (!w.slot_created_by_app || w.last_version.as_ref().is_some_and(|lv| *lv != main && newest.heads.contains(lv)));
@@ -1298,26 +1516,56 @@ impl Engine {
         let overwrite = slot_info.is_some() && !keep_old;
         if !g.safe_to_write(&target) {
             g.pending.insert(world.to_string(), Pending::Waiting { from: head.player.clone() });
-            return;
+            return None;
         }
-        let Some(store) = Self::store_of(g, crew) else { return };
-        let Some(paths) = g.game.paths.clone() else { return };
+        let store = Self::store_of(g, crew)?;
+        g.game.paths.as_ref()?;
         g.transfers.insert(world.to_string(), WorldState::Receiving { from: head.player.clone(), fraction: 0.0 });
         self.publish(g);
-        let bytes = store.read(&blob_path(world, &head.sha256)).await;
-        g.transfers.remove(world);
+        Some(PlaceJob {
+            crew: crew.to_string(),
+            world: world.to_string(),
+            store,
+            head,
+            main,
+            target,
+            overwrite,
+            arrived,
+            slot_sha: slot_info.map(|i| i.sha256),
+            planned: w,
+        })
+    }
+
+    /// Writes the downloaded save into the saves folder, if nothing relevant changed meanwhile.
+    fn place_finish(&self, g: &mut Inner, job: PlaceJob, bytes: Result<Vec<u8>, StoreError>) {
+        let PlaceJob { crew, world, head, main, target, overwrite, arrived, planned, slot_sha, .. } = job;
+        g.transfers.remove(&world);
         let bytes = match bytes {
             Ok(b) => b,
-            Err(e) => return self.store_failed(g, crew, e),
+            Err(e) => return self.store_failed(g, &crew, e),
         };
         if sha256_hex(&bytes) != head.sha256 || parse_header(&bytes).is_none() {
-            g.pending.insert(world.to_string(), Pending::CantPlace { from: head.player.clone(), needs_update: false });
+            g.pending.insert(world.clone(), Pending::CantPlace { from: head.player.clone(), needs_update: false });
             return;
         }
+        // Something may have changed while the save travelled (the lock was free): plan again next round.
+        let Some(idx) = g.world_idx(&world) else { return };
+        let now_slot_sha = planned.slot.as_ref().and_then(|s| g.slots.get(s)).map(|i| i.sha256.clone());
+        let lw = &g.worlds[idx];
+        if lw.crew != planned.crew
+            || lw.slot != planned.slot
+            || lw.last_sha256 != planned.last_sha256
+            || lw.last_version != planned.last_version
+            || now_slot_sha != slot_sha
+            || g.main_head(&crew, &world).is_none_or(|(m, _, _)| m != main)
+        {
+            return;
+        }
+        let Some(paths) = g.game.paths.clone() else { return };
         // The game may have started meanwhile.
         g.game.running = (self.probe)() || g.game.running;
         if !g.safe_to_write(&target) {
-            g.pending.insert(world.to_string(), Pending::Waiting { from: head.player.clone() });
+            g.pending.insert(world.clone(), Pending::Waiting { from: head.player.clone() });
             return;
         }
         if let Err(e) = place_file(&paths.saves(), &target, &bytes, overwrite) {
@@ -1335,11 +1583,11 @@ impl Engine {
                 changed_at: Instant::now(),
             },
         );
-        g.take_slot(&target, world);
+        g.take_slot(&target, &world);
         let lw = &mut g.worlds[idx];
         if lw.slot.as_deref() != Some(&target) {
             if let Some(old) = lw.slot.take() {
-                if slot_info.is_some() {
+                if slot_sha.is_some() {
                     lw.superseded_slots.push(old);
                 } else {
                     lw.gone_slots.push(old);
@@ -1350,31 +1598,40 @@ impl Engine {
         }
         lw.last_sha256 = head.sha256.clone();
         lw.last_version = Some(main);
-        g.pending.remove(world);
+        g.pending.remove(&world);
         g.save_worlds();
         if arrived && head.device != g.device {
-            g.push_notice(NoticeKind::WorldArrived { world: world.to_string(), from: head.player.clone() }, &*self.sink);
+            g.push_notice(NoticeKind::WorldArrived { world, from: head.player.clone() }, &*self.sink);
         }
     }
 
     /// `Err(true)`: this PC's game is older; `Err(false)`: another check failed (spec §6.3).
+    ///
+    /// The game builds decide first: a PC whose build equals or exceeds the one that wrote the head
+    /// can read it whatever the save format says (the game writes the new format only after it has
+    /// saved with the new build). The format rule applies only when the builds cannot be compared.
     fn check_placeable(&self, g: &Inner, head: &VersionFile, site: &str) -> Result<(), bool> {
-        let formats = g.slots.values().filter_map(|i| i.header.as_ref().map(|h| h.format)).chain(g.backups.values().map(|b| b.format));
-        if let Some(max) = formats.max() {
-            if head.format > max {
-                return Err(true);
-            }
-        }
         let mine = g.facts();
-        let older = match (mine.steam_build, head.game.steam_build) {
-            (Some(a), Some(b)) => a < b,
+        let by_build = match (mine.steam_build, head.game.steam_build) {
+            (Some(a), Some(b)) => Some(a.cmp(&b)),
             _ => match (mine.version.as_deref(), head.game.version.as_deref()) {
-                (Some(a), Some(b)) => sync::cmp_version(a, b).is_lt(),
-                _ => false,
+                (Some(a), Some(b)) => Some(sync::cmp_version(a, b)),
+                // Data stamps tell only "the same".
+                _ => match (mine.data_stamp.as_deref(), head.game.data_stamp.as_deref()) {
+                    (Some(a), Some(b)) if a == b => Some(std::cmp::Ordering::Equal),
+                    _ => None,
+                },
             },
         };
-        if older {
-            return Err(true);
+        match by_build {
+            Some(o) if o.is_lt() => return Err(true),
+            Some(_) => {}
+            None => {
+                let formats = g.slots.values().filter_map(|i| i.header.as_ref().map(|h| h.format)).chain(g.backups.values().map(|b| b.format));
+                if formats.max().is_some_and(|max| head.format > max) {
+                    return Err(true);
+                }
+            }
         }
         // The game's own sites ship with every install, so a PC that has never played a site can
         // still receive its worlds. Editor and Workshop sites may be missing on the receiving PC;
@@ -1724,7 +1981,12 @@ impl Engine {
         let record = CrewRecord { address: conn.address, joined_at: fmt_time(now()) };
         g.local.save_crew(&record).map_err(|e| ActionError::Other(e.to_string()))?;
         g.crews.insert(id.clone(), Crew { record, store: Some(conn.store), cache: CrewCache::default(), status: CrewStatus::Ok, member_written: None });
-        self.catch_up_crew(g, &id).await;
+        if let Some(worlds) = self.catch_up_crew(g, &id).await {
+            for w in worlds {
+                self.place_world(g, &id, &w).await;
+            }
+            self.prune(g, &id).await;
+        }
         self.publish(g);
         Ok(())
     }
@@ -1905,6 +2167,7 @@ impl Backend for Engine {
             return Err(ActionError::NotAllowed);
         }
         if let Some(old) = g.claim.take() {
+            *self.renewal.lock().unwrap() = None;
             if old.crew != crew {
                 let t = fmt_time(now());
                 let file = ClaimFile { device: g.device.clone(), world: None, since: t.clone(), renewed_at: t, taken_over_from: None };
@@ -1920,8 +2183,8 @@ impl Backend for Engine {
             since: t,
             taken_over_from: Some(holder.device),
             taken_over_at: Some(Instant::now()),
-            written: Instant::now(),
         });
+        self.sync_renewal(&g);
         self.publish(&mut g);
         Ok(())
     }
@@ -1983,6 +2246,7 @@ impl Backend for Engine {
         if let Some(store) = c.store.clone() {
             if g.claim.as_ref().is_some_and(|x| x.crew == crew) {
                 g.claim = None;
+                self.sync_renewal(&g);
             }
             match store.remove_member(&g.device).await {
                 Ok(()) => {}

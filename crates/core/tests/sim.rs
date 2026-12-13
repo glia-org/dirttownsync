@@ -2,11 +2,15 @@
 //! folder) on one folder crew in a temp folder. Timings are shortened: a claim stops
 //! responding after 1 s of storage time instead of 2 min.
 
-use dts_api::{AppState, Backend, EventSink, Language, Notice, NoticeKind, Progress, WorldState};
+use async_trait::async_trait;
+use dts_api::{
+    ActionError, AppState, Backend, Connected, Connector, CrewAddress, CrewStore, Entry, EventSink, JoinPreview, Language, Notice, NoticeKind, Progress, Store,
+    StoreError, StoreKind, WorldState,
+};
 use dts_core::game::header::make_save;
 use dts_core::{builtin_connectors, Engine, EngineConfig, Secrets, Timings};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -56,6 +60,11 @@ async fn dev(name: &str, account: &str) -> Dev {
 }
 
 async fn dev_with(name: &str, account: &str, timings: Timings) -> Dev {
+    dev_full(name, account, timings, builtin_connectors(), false).await
+}
+
+/// `bare`: this PC knows neither its Steam build nor its game version.
+async fn dev_full(name: &str, account: &str, timings: Timings, connectors: Vec<Arc<dyn Connector>>, bare: bool) -> Dev {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("Dirt Town");
     let acc = root.join(account);
@@ -63,7 +72,8 @@ async fn dev_with(name: &str, account: &str, timings: Timings) -> Dev {
     std::fs::create_dir_all(acc.join("backup")).unwrap();
     std::fs::write(acc.join("settings.machine.toml"), "language = \"de\"\n").unwrap();
     let log = root.join("dirttown.log");
-    std::fs::write(&log, "data: packed x\nDirt Town 0.2.0 (5c25db8fe242), data x\nmain menu\n").unwrap();
+    let log_text = if bare { "main menu\n" } else { "data: packed x\nDirt Town 0.2.0 (5c25db8fe242), data x\nmain menu\n" };
+    std::fs::write(&log, log_text).unwrap();
     let steam = dir.path().join("Steam");
     std::fs::create_dir_all(steam.join("config")).unwrap();
     std::fs::create_dir_all(steam.join("steamapps")).unwrap();
@@ -82,7 +92,7 @@ async fn dev_with(name: &str, account: &str, timings: Timings) -> Dev {
         data_dir: data,
         game_dir: Some(acc.clone()),
         log_file: None,
-        steam_dir: Some(steam.clone()),
+        steam_dir: if bare { None } else { Some(steam.clone()) },
         timings,
         app_version: "test".into(),
         platform: "windows".into(),
@@ -90,7 +100,7 @@ async fn dev_with(name: &str, account: &str, timings: Timings) -> Dev {
         system_language: Some(Language::En),
     };
     let sink = Arc::new(Rec::default());
-    let e = Engine::new(cfg, builtin_connectors(), sink.clone()).await.unwrap();
+    let e = Engine::new(cfg, connectors, sink.clone()).await.unwrap();
     Dev { saves: acc.join("saves"), backups: acc.join("backup"), log, steam, _dir: dir, e, running, sink }
 }
 
@@ -156,10 +166,23 @@ fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
 
 /// A shares its world with B: crew made, joined, first version uploaded and placed on B.
 async fn crew_of_two() -> (tempfile::TempDir, Dev, Dev, String, String) {
-    let store = tempfile::tempdir().unwrap();
     let a = dev("Anna", "1001").await;
     let b = dev("Ben", "1002").await;
+    crew_of(a, b, 39).await
+}
+
+/// Sets the save format of an existing file (the game writes a newer one after an update).
+fn set_format(path: &Path, format: u32) {
+    let mut b = std::fs::read(path).unwrap();
+    b[8..12].copy_from_slice(&format.to_le_bytes());
+    std::fs::write(path, b).unwrap();
+}
+
+/// `crew_of_two` for given engines; A's world is saved with `format`.
+async fn crew_of(a: Dev, b: Dev, format: u32) -> (tempfile::TempDir, Dev, Dev, String, String) {
+    let store = tempfile::tempdir().unwrap();
     a.save("flower_hill.save", 1000, "anna-1");
+    set_format(&a.saves.join("flower_hill.save"), format);
     b.save("flower_hill.save", 50, "ben-own");
     a.sync().await;
     b.sync().await;
@@ -826,4 +849,230 @@ async fn a_game_start_polls_at_once() {
     }
     assert_eq!(a.state().await.crews[0].members.len(), 2);
     a.e.stop();
+}
+
+// ---------------------------------------------------------------- claims during transfers
+
+/// Folder storage whose blob uploads take `delay` milliseconds (a slow line).
+struct SlowConnector {
+    inner: Arc<dyn Connector>,
+    delay: Arc<AtomicU64>,
+}
+
+struct SlowStore {
+    inner: Arc<dyn CrewStore>,
+    delay: Arc<AtomicU64>,
+}
+
+#[async_trait]
+impl Store for SlowStore {
+    async fn list(&self, prefix: &str) -> Result<Vec<Entry>, StoreError> {
+        self.inner.list(prefix).await
+    }
+    async fn read(&self, path: &str) -> Result<Vec<u8>, StoreError> {
+        self.inner.read(path).await
+    }
+    async fn write_new(&self, path: &str, data: &[u8]) -> Result<(), StoreError> {
+        if path.contains("/blobs/") {
+            tokio::time::sleep(Duration::from_millis(self.delay.load(Ordering::SeqCst))).await;
+        }
+        self.inner.write_new(path, data).await
+    }
+    async fn write_own(&self, path: &str, data: &[u8]) -> Result<(), StoreError> {
+        self.inner.write_own(path, data).await
+    }
+    async fn delete(&self, path: &str) -> Result<(), StoreError> {
+        self.inner.delete(path).await
+    }
+    async fn now(&self) -> Result<String, StoreError> {
+        self.inner.now().await
+    }
+}
+
+#[async_trait]
+impl CrewStore for SlowStore {
+    async fn managers(&self) -> Result<Vec<String>, StoreError> {
+        self.inner.managers().await
+    }
+    async fn make_manager(&self, device: &str) -> Result<(), StoreError> {
+        self.inner.make_manager(device).await
+    }
+    async fn step_down(&self) -> Result<(), StoreError> {
+        self.inner.step_down().await
+    }
+    async fn remove_member(&self, device: &str) -> Result<(), StoreError> {
+        self.inner.remove_member(device).await
+    }
+    async fn renew_invite(&self) -> Result<String, StoreError> {
+        self.inner.renew_invite().await
+    }
+    async fn invite_link(&self) -> Result<Option<String>, StoreError> {
+        self.inner.invite_link().await
+    }
+}
+
+impl SlowConnector {
+    fn wrap(&self, c: Connected) -> Connected {
+        Connected { store: Arc::new(SlowStore { inner: c.store, delay: self.delay.clone() }), ..c }
+    }
+}
+
+#[async_trait]
+impl Connector for SlowConnector {
+    fn kind(&self) -> StoreKind {
+        self.inner.kind()
+    }
+    fn handles(&self, link: &str) -> bool {
+        self.inner.handles(link)
+    }
+    async fn create(
+        &self,
+        name: &str,
+        credential: &str,
+        device: &str,
+        member_name: &str,
+        progress: &(dyn Fn(&str, f32) + Send + Sync),
+    ) -> Result<Connected, ActionError> {
+        Ok(self.wrap(self.inner.create(name, credential, device, member_name, progress).await?))
+    }
+    async fn preview(&self, link: &str) -> Result<JoinPreview, ActionError> {
+        self.inner.preview(link).await
+    }
+    async fn join(&self, link: &str, device: &str, member_name: &str) -> Result<Connected, ActionError> {
+        Ok(self.wrap(self.inner.join(link, device, member_name).await?))
+    }
+    async fn reconnect(&self, address: &CrewAddress, secret: &str, device: &str) -> Result<Arc<dyn CrewStore>, ActionError> {
+        let store = self.inner.reconnect(address, secret, device).await?;
+        Ok(Arc::new(SlowStore { inner: store, delay: self.delay.clone() }))
+    }
+}
+
+fn renewing() -> Timings {
+    Timings { renew: Duration::from_millis(100), ..timings() }
+}
+
+fn stopped(st: &WorldState) -> bool {
+    matches!(st, WorldState::StoppedResponding { .. })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claim_stays_fresh_while_a_slow_upload_is_in_flight() {
+    let delay = Arc::new(AtomicU64::new(0));
+    let slow: Arc<dyn Connector> = Arc::new(SlowConnector { inner: builtin_connectors().into_iter().find(|c| c.kind() == StoreKind::Folder).unwrap(), delay: delay.clone() });
+    let a = dev_full("Anna", "1001", renewing(), vec![slow], false).await;
+    let b = dev("Ben", "1002").await;
+    let (_store, a, b, _crew, w) = crew_of(a, b, 39).await;
+    // A plays; the upload of every autosave takes three times as long as a claim may stay silent.
+    a.load("flower_hill.save", 1000);
+    a.e.step().await;
+    b.sync().await;
+    assert!(matches!(b.world(&w).await.state, WorldState::Playing { ref name, .. } if name == "Anna"));
+    delay.store(3000, Ordering::SeqCst);
+    a.e.start();
+    let anna2 = a.play("flower_hill.save", 2000, "anna-2");
+    let (mut sending, mut seen) = (false, 0);
+    let end = std::time::Instant::now() + Duration::from_millis(3400);
+    while std::time::Instant::now() < end {
+        sending |= matches!(a.world(&w).await.state, WorldState::Sending { .. });
+        b.e.catch_up().await;
+        let st = b.world(&w).await.state;
+        assert!(!stopped(&st), "A's claim went stale during its upload: {st:?}");
+        seen += matches!(st, WorldState::Playing { .. }) as u32;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(sending, "the upload was meant to be in flight");
+    assert!(seen > 20, "{seen}");
+    // The upload ends and the version reaches B.
+    let end = std::time::Instant::now() + Duration::from_secs(12);
+    while b.read("flower_hill.2.save").as_deref() != Some(anna2.as_slice()) && std::time::Instant::now() < end {
+        b.e.catch_up().await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(
+        b.read("flower_hill.2.save").as_deref(),
+        Some(anna2.as_slice()),
+        "A: {:?}, B: {:?}, B files: {:?}",
+        a.world(&w).await.state,
+        b.world(&w).await.state,
+        files(&b.saves).iter().map(|(n, c)| (n.clone(), c.len())).collect::<Vec<_>>()
+    );
+    a.e.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_engine_is_free_while_a_save_travels() {
+    let delay = Arc::new(AtomicU64::new(0));
+    let slow: Arc<dyn Connector> = Arc::new(SlowConnector { inner: builtin_connectors().into_iter().find(|c| c.kind() == StoreKind::Folder).unwrap(), delay: delay.clone() });
+    let a = dev_full("Anna", "1001", timings(), vec![slow], false).await;
+    let b = dev("Ben", "1002").await;
+    let (_store, a, _b, _crew, w) = crew_of(a, b, 39).await;
+    delay.store(1500, Ordering::SeqCst);
+    a.play("flower_hill.save", 2000, "anna-2");
+    let round = {
+        let e = a.e.clone();
+        tokio::spawn(async move { e.step().await })
+    };
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    // An action needing the engine lock does not wait for the upload.
+    let t = std::time::Instant::now();
+    a.e.rename_world(&w, "Sand pit").await.unwrap();
+    assert!(t.elapsed() < Duration::from_millis(500), "{:?}", t.elapsed());
+    assert!(matches!(a.world(&w).await.state, WorldState::Sending { .. }));
+    round.await.unwrap();
+    assert!(matches!(a.world(&w).await.state, WorldState::UpToDate), "{:?}", a.world(&w).await.state);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claim_renewed_by_its_task_goes_stale_when_the_task_stops() {
+    let b = dev_with("Ben", "1002", renewing()).await;
+    let a = dev("Anna", "1001").await;
+    let (_store, a, b, _crew, w) = crew_of(a, b, 39).await;
+    b.load("flower_hill.2.save", 1000);
+    b.e.step().await;
+    b.e.start();
+    // Three times the stale time with no round of A in between: still fresh.
+    for _ in 0..6 {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        a.e.catch_up().await;
+        let st = a.world(&w).await.state;
+        assert!(matches!(st, WorldState::Playing { ref name, .. } if name == "Ben"), "{st:?}");
+    }
+    b.e.stop();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    a.e.catch_up().await;
+    let st = a.world(&w).await.state;
+    assert!(stopped(&st), "{st:?}");
+}
+
+// ---------------------------------------------------------------- game updates and save formats
+
+/// A saves in `format` with Steam build `a_build`; B (old format 39 files) is bare or has the default build.
+async fn format_pair(format: u32, a_build: u64, b_bare: bool) -> (tempfile::TempDir, Dev, Dev, String, String) {
+    let a = dev("Anna", "1001").await;
+    a.manifest(a_build, a_build);
+    let b = dev_full("Ben", "1002", timings(), builtin_connectors(), b_bare).await;
+    crew_of(a, b, format).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_newer_format_from_the_same_game_build_is_placed() {
+    let (_store, a, b, _crew, w) = format_pair(40, 27290801, false).await;
+    assert_eq!(b.read("flower_hill.2.save"), a.read("flower_hill.save"));
+    assert!(matches!(b.world(&w).await.state, WorldState::UpToDate), "{:?}", b.world(&w).await.state);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_from_a_newer_game_build_waits_for_the_update() {
+    let (_store, _a, b, _crew, w) = format_pair(40, 27300000, false).await;
+    assert_eq!(b.read("flower_hill.2.save"), None);
+    let st = b.world(&w).await.state;
+    assert!(matches!(st, WorldState::CantPlace { needs_update: true, .. }), "{st:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_known_build_a_newer_format_waits_for_the_update() {
+    let (_store, _a, b, _crew, w) = format_pair(40, 27290801, true).await;
+    assert_eq!(b.read("flower_hill.2.save"), None);
+    let st = b.world(&w).await.state;
+    assert!(matches!(st, WorldState::CantPlace { needs_update: true, .. }), "{st:?}");
 }
