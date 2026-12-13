@@ -1,10 +1,14 @@
+<p align="center"><img src="brand/icon.svg" width="112" height="112" alt="Dirt Town Sync app icon: a cloud whose right side is dug away in steps"></p>
+
 # Dirt Town Sync
+
+**[Website](https://glia-org.github.io/dirttownsync/)** · [Download](https://github.com/glia-org/dirttownsync/releases) · [Set up a crew](https://glia-org.github.io/dirttownsync/setup/)
 
 Share your Dirt Town worlds with your crew. In Dirt Town multiplayer only the host keeps the world; Dirt Town Sync sends it to everyone else, so whoever played last hands the world on and anyone can host it next time. It also keeps every world findable on your PC and lets you play earlier versions again.
 
 Dirt Town Sync is not made by the makers of Dirt Town.
 
-**Status:** v0.1, Windows. Your crew's worlds live in a small Cloudflare Worker in the crew creator's own free Cloudflare account; friends need no account. Linux and Steam Deck, cloud drives (OneDrive, Dropbox, Google Drive) and an installer are planned.
+**Status:** pre-release for Windows, with an installer and automatic updates. Your crew's worlds live in a small Cloudflare Worker in the crew creator's own free Cloudflare account; friends need no account. Linux and Steam Deck and cloud drives (OneDrive, Dropbox, Google Drive) are planned.
 
 ## How it works
 
