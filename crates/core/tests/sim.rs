@@ -45,6 +45,7 @@ fn timings() -> Timings {
         member_every: Duration::ZERO,
         settle: Duration::ZERO,
         online: Duration::from_secs(600),
+        gone: Duration::from_millis(300),
     }
 }
 
@@ -424,4 +425,158 @@ async fn background_tasks_carry_a_save_across_on_their_own() {
     assert!(matches!(b.world(&w).await.state, WorldState::UpToDate));
     a.e.stop();
     b.e.stop();
+}
+
+// ---------------------------------------------------------------- deleted in the game
+
+/// One private world with a backup, then its save is deleted in the game and the grace time passes.
+async fn deleted_private() -> (Dev, String, Vec<u8>) {
+    let a = dev("Anna", "1001").await;
+    a.save("flower_hill.save", 1000, "now");
+    let old = make_save(FLOWER, STAMP, 500, b"older");
+    std::fs::write(a.backups.join("flower_hill-20261213-111928.save"), &old).unwrap();
+    a.sync().await;
+    let w = a.only_world().await;
+    std::fs::remove_file(a.saves.join("flower_hill.save")).unwrap();
+    a.sync().await;
+    assert!(matches!(a.world(&w).await.state, WorldState::OnlyHere), "still within the grace time");
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    a.sync().await;
+    (a, w, old)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deleted_private_world_stays_listed_and_can_be_played_again_or_removed() {
+    let (a, w, old) = deleted_private().await;
+    let v = a.world(&w).await;
+    assert!(matches!(v.state, WorldState::DeletedInGame), "{:?}", v.state);
+    assert!(v.game_row.is_none() && v.last_played.is_some() && v.name_is_suggested);
+    assert_eq!(v.play_ticks, 500, "described by the newest backup");
+    let backup = v.versions.iter().find(|x| x.id.starts_with("backup:")).expect("backup listed").clone();
+    assert!(backup.on_this_pc && !backup.current && v.versions.len() == 1);
+    // Still deleted after more rounds.
+    a.sync().await;
+    assert!(matches!(a.world(&w).await.state, WorldState::DeletedInGame));
+    // "Play this version again": a new save in the lowest free slot, the deleted world stays.
+    let backups_before = files(&a.backups);
+    a.e.restore_version(&w, &backup.id).await.unwrap();
+    assert_eq!(a.read("flower_hill.save").unwrap(), old);
+    a.sync().await;
+    let s = a.state().await;
+    assert_eq!(s.worlds.len(), 2);
+    assert!(matches!(a.world(&w).await.state, WorldState::DeletedInGame));
+    let restored = s.worlds.iter().find(|x| x.world != w).unwrap();
+    assert!(matches!(restored.state, WorldState::OnlyHere) && restored.slot.as_deref() == Some("flower_hill.save"));
+    // A world whose save exists cannot be removed; a deleted one can, and the backups stay.
+    assert!(matches!(a.e.remove_world(&restored.world).await, Err(dts_api::ActionError::NotAllowed)));
+    a.e.remove_world(&w).await.unwrap();
+    a.sync().await;
+    let s = a.state().await;
+    assert_eq!(s.worlds.len(), 1);
+    assert_eq!(s.worlds[0].world, restored.world);
+    assert_eq!(files(&a.backups), backups_before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deleted_world_returns_to_normal_when_the_same_save_reappears() {
+    let (a, w, _old) = deleted_private().await;
+    assert!(matches!(a.world(&w).await.state, WorldState::DeletedInGame));
+    a.save("flower_hill.save", 1000, "now");
+    a.sync().await;
+    assert_eq!(a.only_world().await, w);
+    let v = a.world(&w).await;
+    assert!(matches!(v.state, WorldState::OnlyHere), "{:?}", v.state);
+    assert!(v.game_row.is_some() && v.versions[0].current);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_save_under_the_name_of_a_deleted_world_is_a_new_world() {
+    let (a, w, _old) = deleted_private().await;
+    a.save("flower_hill.save", 30, "new game");
+    a.sync().await;
+    let s = a.state().await;
+    assert_eq!(s.worlds.len(), 2);
+    assert!(matches!(a.world(&w).await.state, WorldState::DeletedInGame));
+    assert!(a.world(&w).await.versions.iter().any(|x| x.id.starts_with("backup:")), "backups stay with the deleted world");
+    let new = s.worlds.iter().find(|x| x.world != w).unwrap();
+    assert!(matches!(new.state, WorldState::OnlyHere) && new.slot.as_deref() == Some("flower_hill.save"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_gone_while_the_app_was_closed_is_deleted_at_the_first_scan() {
+    let a = dev("Anna", "1001").await;
+    a.save("flower_hill.save", 1000, "now");
+    a.sync().await;
+    let w = a.only_world().await;
+    a.e.stop();
+    std::fs::remove_file(a.saves.join("flower_hill.save")).unwrap();
+    let data = a._dir.path().join("data");
+    let cfg = EngineConfig {
+        secrets: Secrets::File(data.join("secrets.json")),
+        data_dir: data,
+        game_dir: Some(a.saves.parent().unwrap().to_path_buf()),
+        log_file: None,
+        steam_dir: None,
+        timings: Timings { gone: Duration::from_secs(3600), ..timings() },
+        app_version: "test".into(),
+        platform: "windows".into(),
+        game_running: Some(Arc::new(|| false)),
+        system_language: Some(Language::En),
+    };
+    let e2 = Engine::new(cfg, builtin_connectors(), Arc::new(Rec::default())).await.unwrap();
+    e2.step().await;
+    let s = e2.get_state().await;
+    assert_eq!(s.worlds.len(), 1);
+    assert!(matches!(s.worlds[0].state, WorldState::DeletedInGame), "{:?}", s.worlds[0].state);
+    assert_eq!(s.worlds[0].world, w);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deleted_shared_world_is_placed_again_only_when_a_newer_version_arrives() {
+    let (_store, a, b, _crew, w) = crew_of_two().await;
+    let slot = "flower_hill.2.save";
+    std::fs::remove_file(b.saves.join(slot)).unwrap();
+    b.sync().await;
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    b.sync().await;
+    let bw = b.world(&w).await;
+    assert!(matches!(bw.state, WorldState::DeletedInGame) && bw.shared, "{:?}", bw.state);
+    assert!(bw.versions.iter().any(|v| v.in_crew), "the crew's versions stay listed");
+    b.sync().await;
+    assert_eq!(b.read(slot), None, "not placed again");
+    // "Play this version again" brings it back now, as a new save; the world stays deleted until
+    // a newer version arrives.
+    let crew_version = bw.versions.iter().find(|v| v.id.starts_with("crew:")).unwrap().id.clone();
+    b.e.restore_version(&w, &crew_version).await.unwrap();
+    assert!(b.state().await.worlds.iter().any(|x| x.world != w && matches!(x.state, WorldState::OnlyHere)));
+    assert!(matches!(b.world(&w).await.state, WorldState::DeletedInGame));
+    // Anna saves a newer version: Ben's PC places it and the world is normal again.
+    let anna2 = a.play("flower_hill.save", 2000, "anna-2");
+    a.sync().await;
+    b.sync().await;
+    let bw = b.world(&w).await;
+    assert!(matches!(bw.state, WorldState::UpToDate), "{:?}", bw.state);
+    assert_eq!(b.read(bw.slot.as_deref().unwrap()).unwrap(), anna2);
+    assert!(matches!(a.world(&w).await.state, WorldState::UpToDate));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn removing_a_deleted_shared_world_keeps_it_off_the_list_and_the_crew_untouched() {
+    let (_store, a, b, _crew, w) = crew_of_two().await;
+    assert!(matches!(b.e.remove_world(&w).await, Err(dts_api::ActionError::NotAllowed)));
+    std::fs::remove_file(b.saves.join("flower_hill.2.save")).unwrap();
+    b.sync().await;
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    b.sync().await;
+    b.e.remove_world(&w).await.unwrap();
+    assert!(b.state().await.worlds.iter().all(|x| x.world != w));
+    b.sync().await;
+    assert!(b.state().await.worlds.iter().all(|x| x.world != w), "the crew's copy is not placed again");
+    // Even a newer version does not bring it back on this PC; the others are unaffected.
+    a.play("flower_hill.save", 2000, "anna-2");
+    a.sync().await;
+    b.sync().await;
+    assert!(b.state().await.worlds.iter().all(|x| x.world != w));
+    assert_eq!(b.read("flower_hill.2.save"), None);
+    assert!(matches!(a.world(&w).await.state, WorldState::UpToDate));
 }

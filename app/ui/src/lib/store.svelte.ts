@@ -8,6 +8,7 @@ export type Page = 'home' | 'detail' | 'crew' | 'create' | 'settings' | 'fork';
 export type Dialog =
   | { kind: 'restore'; world: string; version: string }
   | { kind: 'unshare'; world: string }
+  | { kind: 'remove_world'; world: string }
   | { kind: 'renew'; crew: string }
   | { kind: 'remove'; crew: string; device: string }
   | { kind: 'make_manager'; crew: string; device: string }
@@ -219,6 +220,7 @@ export async function confirmDialog() {
   const app = ui.app!;
   switch (d.kind) {
     case 'unshare': await attempt(() => api.stopSharing(d.world)); break;
+    case 'remove_world': { const r = await attempt(() => api.removeWorld(d.world)); if (r.ok) ui.page = 'home'; break; }
     case 'restore': {
       const before = new Set(app.worlds.map((w) => w.world));
       const w = world(d.world); const v = w?.versions.find((x) => x.id === d.version);

@@ -28,6 +28,7 @@ export const api = {
   renameWorld: (world: string, name: string) => call<void>('rename_world', { world, name }),
   shareWorld: (world: string, crew: string) => call<void>('share_world', { world, crew }),
   stopSharing: (world: string) => call<void>('stop_sharing', { world }),
+  removeWorld: (world: string) => call<void>('remove_world', { world }),
   restoreVersion: (world: string, version: string) => call<void>('restore_version', { world, version }),
   takeOver: (world: string) => call<void>('take_over', { world }),
   chooseVersion: (world: string, head: string) => call<void>('choose_version', { world, head }),

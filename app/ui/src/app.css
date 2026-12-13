@@ -125,6 +125,7 @@ label.lbl { display: block; font-weight: 600; margin: .9em 0 .3em; }
 .k-fork { --c: var(--fork); --cb: var(--fork-bg); }
 .k-you { --c: var(--accent); --cb: var(--accent-soft); }
 .k-stale { --c: var(--wait); --cb: var(--wait-bg); }
+.k-gone { --c: var(--local); --cb: var(--local-bg); }
 .meter { display: inline-block; width: 3.4em; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--c) 25%, transparent); overflow: hidden; vertical-align: middle; }
 .meter i { display: block; height: 100%; background: var(--c); }
 .dot { width: .55em; height: .55em; border-radius: 50%; background: currentColor; display: inline-block; flex: none; }

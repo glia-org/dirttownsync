@@ -61,6 +61,7 @@ async function run(cmd: string, a: Record<string, any>): Promise<unknown> {
       await wait(1800); if (w.state.kind === 'sending') w.state = { kind: 'up_to_date' }; push(); return;
     }
     case 'stop_sharing': { const w = world(a.world); w.shared = false; w.crew = null; w.state = { kind: 'only_here' }; push(); return; }
+    case 'remove_world': { const w = world(a.world); if (w.state.kind !== 'deleted_in_game') return fail({ kind: 'not_allowed' }); st.worlds = st.worlds.filter((x) => x !== w); push(); return; }
     case 'restore_version': {
       const w = world(a.world); const v = w.versions.find((x) => x.id === a.version); if (!v) return fail({ kind: 'other', detail: 'version missing' });
       const c: WorldView = JSON.parse(JSON.stringify(w)); c.world = `${w.world}-restored-${++counter}`; c.name = `${w.name} (earlier version)`; c.name_is_suggested = false;

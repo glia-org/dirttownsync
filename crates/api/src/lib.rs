@@ -158,6 +158,10 @@ pub enum WorldState {
     /// `needs_update` this PC's game is older ("Newer save waits for a game update"), else
     /// another check failed (`extra.cant_place`).
     CantPlace { from: String, needs_update: bool },
+    /// The save was deleted in the game. The world stays listed with its earlier versions (the
+    /// game's backups and, if shared, the crew's) until it is removed from the list; a shared
+    /// world is placed again when a newer version arrives.
+    DeletedInGame,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -332,6 +336,10 @@ pub trait Backend: Send + Sync {
     async fn rename_world(&self, world: &str, name: &str) -> Result<(), ActionError>;
     async fn share_world(&self, world: &str, crew: &str) -> Result<(), ActionError>;
     async fn stop_sharing(&self, world: &str) -> Result<(), ActionError>;
+    /// Takes a world that was deleted in the game off this PC's list. The game's backups and the
+    /// crew's storage are left alone; a shared world also stops being shared on this PC.
+    /// `NotAllowed` for a world whose save still exists.
+    async fn remove_world(&self, world: &str) -> Result<(), ActionError>;
     /// Copies the version into a new slot (lowest free number); never overwrites.
     async fn restore_version(&self, world: &str, version: &str) -> Result<(), ActionError>;
     async fn take_over(&self, world: &str) -> Result<(), ActionError>;

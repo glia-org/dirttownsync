@@ -45,6 +45,14 @@ pub struct LocalWorld {
     pub last_version: Option<String>,
     pub copy_of: Option<String>,
     pub superseded_slots: Vec<String>,
+    /// Slots of this world whose file is gone from the saves folder (deleted in the game, or
+    /// the name taken by another save). Their backups stay listed as versions.
+    #[serde(default)]
+    pub gone_slots: Vec<String>,
+    /// Taken off the list on this PC. A shared world's record stays so the crew's copy is not
+    /// placed again; it is never shown.
+    #[serde(default)]
+    pub removed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -198,6 +206,8 @@ mod tests {
             last_version: None,
             copy_of: None,
             superseded_slots: vec![],
+            gone_slots: vec![],
+            removed: false,
         };
         s.save_worlds(std::slice::from_ref(&w)).unwrap();
         assert_eq!(s.worlds(), vec![w]);

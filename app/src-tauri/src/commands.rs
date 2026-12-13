@@ -26,6 +26,10 @@ pub async fn stop_sharing(b: State<'_, BackendState>, world: String) -> R<()> {
     b.0.stop_sharing(&world).await
 }
 #[tauri::command]
+pub async fn remove_world(b: State<'_, BackendState>, world: String) -> R<()> {
+    b.0.remove_world(&world).await
+}
+#[tauri::command]
 pub async fn restore_version(b: State<'_, BackendState>, world: String, version: String) -> R<()> {
     b.0.restore_version(&world, &version).await
 }

@@ -183,6 +183,54 @@
   },
   {
    "name_is_suggested": false,
+   "slot": "flower_hill_6",
+   "crew": null,
+   "shared": false,
+   "last_played": {
+    "at": "2026-12-06T19:40:00Z",
+    "by": "Paul",
+    "with": [],
+    "hosted": false
+   },
+   "play_ticks": 1980000,
+   "size": 6400000,
+   "game_row": null,
+   "game_version": "0.2.0",
+   "mods": [],
+   "versions": [
+    {
+     "id": "gone-2",
+     "at": "2026-12-06T19:40:00Z",
+     "by": null,
+     "with": [],
+     "play_ticks": 1980000,
+     "on_this_pc": true,
+     "in_crew": false,
+     "current": false
+    },
+    {
+     "id": "gone-1",
+     "at": "2026-12-03T21:15:00Z",
+     "by": null,
+     "with": [],
+     "play_ticks": 1260000,
+     "on_this_pc": true,
+     "in_crew": false,
+     "current": false
+    }
+   ],
+   "warnings": [],
+   "fork": null,
+   "world": "w-gone",
+   "name": "Flower Hill – old quarry",
+   "site": "flower_hill",
+   "site_title": "Flower Hill",
+   "state": {
+    "kind": "deleted_in_game"
+   }
+  },
+  {
+   "name_is_suggested": false,
    "slot": "valley_1",
    "crew": "sunday-diggers",
    "shared": true,

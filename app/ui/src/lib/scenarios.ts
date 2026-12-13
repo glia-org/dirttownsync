@@ -162,6 +162,14 @@ export function scenario(show: string): { state: AppState; ui: UiPatch } {
       w(s, 'w-road').state = { kind: 'up_to_date' }; w(s, 'w-river').state = { kind: 'up_to_date' };
       const n: Notice = { id: 'n1', at: Z(13, 11, 18), kind: 'new_game_started', world: 'w-new', earlier_world: 'w-sand' }; s.notices = [n]; ui.sel = 'w-new'; break;
     }
+    case 'deleted': s = baseState(); pick(s, ['w-sand', 'w-solo', 'w-gone', 'w-road']); w(s, 'w-road').state = { kind: 'up_to_date' }; ui.sel = 'w-gone'; break;
+    case 'deleted-shared': {
+      s = baseState(); pick(s, ['w-sand', 'w-solo', 'w-gone', 'w-road']); w(s, 'w-road').state = { kind: 'up_to_date' };
+      const g = w(s, 'w-gone'); g.shared = true; g.crew = 'sunday-diggers';
+      g.versions = [{ id: 'gone-3', at: Z(9, 20, 30), by: 'Anna', with: [], play_ticks: pt(9, 5), on_this_pc: false, in_crew: true, current: false }, ...g.versions.map((v) => ({ ...v, in_crew: true }))];
+      ui.sel = 'w-gone'; break;
+    }
+    case 'deleted-remove': s = baseState(); pick(s, ['w-sand', 'w-solo', 'w-gone', 'w-road']); w(s, 'w-road').state = { kind: 'up_to_date' }; ui.sel = 'w-gone'; ui.dialog = { kind: 'remove_world', world: 'w-gone' }; break;
     case 'settings': ui.page = 'settings'; break;
     case 'all': s = baseState(); break;
     default: break;

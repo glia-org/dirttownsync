@@ -206,6 +206,7 @@ pub fn run() {
             commands::rename_world,
             commands::share_world,
             commands::stop_sharing,
+            commands::remove_world,
             commands::restore_version,
             commands::take_over,
             commands::choose_version,

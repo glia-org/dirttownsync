@@ -25,6 +25,7 @@
   const thisPcVersion = $derived(w?.versions.find((v) => v.on_this_pc));
   const playBy = $derived(w && w.state.kind === 'playing' ? w.state : null);
   const opened = $derived(!!w && app.game.open_world === w.world);
+  const gone = $derived(w?.state.kind === 'deleted_in_game');
 </script>
 
 {#snippet warn(d: Difference)}
@@ -81,12 +82,19 @@
       <button class="btn" onclick={() => askDialog({ kind: 'fork_switch', world: w.world })}><Icon name="fork" />{t('Continue with this version instead…')}</button></div></div>
   {/if}
 
+  {#if gone}
+    <div class="card"><div class="btns" style="justify-content:space-between"><div style="flex:1;min-width:14em"><b>{t('Deleted in the game')}</b>
+      <div class="t-cap">{#if w.shared}{t('This world comes back with the crew’s next save. “Play this version again” brings it back now.')}{:else if w.versions.length}{t('The save is gone from the game, but the world stays in this list. “Play this version again” brings an earlier one back.')}{:else}{t('The save is gone from the game, and no earlier version is left to play again.')}{/if}</div></div>
+      <button class="btn" onclick={() => askDialog({ kind: 'remove_world', world: w.world })}><Icon name="trash" />{t('Remove from list…')}</button></div></div>
+  {:else}
   <div class="card"><div class="gamehint"><Icon name="map" /><div>
     <div class="t-cap">{t('Find it in the game')}</div>
     <div class="crumbs"><span>{w.site_title}</span><span class="sep">→</span><span>{gw.load}</span><span class="sep">→</span><span>{t('this row')}</span></div>
     <div class="t-cap" style="margin-top:.5em">{heading}: {w.site_title.toUpperCase()} · {app.game.language === 'en' ? 'SAVED · SIZE · PLAY TIME' : 'GESPEICHERT · GRÖSSE · SPIELZEIT'}</div>
     <div class="gamerow">{#each gameRowParts(w) as part}<span>{part}</span>{/each}</div></div></div></div>
+  {/if}
 
+  {#if !(gone && !w.shared)}
   {#if app.crews.length}
     {#if w.shared && c}
       <div class="card"><div class="btns" style="justify-content:space-between"><div style="flex:1;min-width:14em"><b>{t('Shared with {c}', { c: c.name })}</b><div class="t-cap">{t('After each save, friends get the newest version.')}</div></div>
@@ -98,6 +106,7 @@
     {/if}
   {:else}
     <div class="card"><b>{t('Only on this PC')}</b><div class="t-cap">{t('Create or join a crew to share it with friends.')}</div></div>
+  {/if}
   {/if}
 
   <div class="section"><h3>{t('Last played')}</h3>
@@ -117,6 +126,7 @@
         {/each}</div></dd>
     </dl></div>
 
+  {#if w.versions.length}
   <div class="section"><h3>{t('Earlier versions')}</h3>
     <p class="t-cap">{app.crews.length ? t('One for each time it was played: the game’s own backups on this PC, and the crew’s last 5. Playing one again adds it as a new save; nothing is overwritten.') : t('One for each time it was played: the game’s own backups on this PC. Playing one again adds it as a new save; nothing is overwritten.')}</p>
     <div class="card" style="padding-top:.2em;padding-bottom:.2em"><div class="hist">
@@ -125,4 +135,5 @@
           <div class="hmeta">{versionWho(v, me())} · {t('play time {p}', { p: fmtPlay(v.play_ticks) })}</div>
           <div class="hact">{#if v.current}<span class="t-cap">{t('Current')}</span>{:else}<button class="btn" onclick={() => askDialog({ kind: 'restore', world: w.world, version: v.id })}><Icon name="restore" />{t('Play this version again')}</button>{/if}</div></div>
       {/each}</div></div></div>
+  {/if}
 {/if}

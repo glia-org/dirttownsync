@@ -28,6 +28,11 @@
         {:else if d.kind === 'unshare'}
           <h2 id="dlg-title">{t('Stop sharing {w}?', { w: world(d.world)?.name ?? '' })}</h2>
           <p>{t('Friends keep the copy they have but get no newer saves from you. The world stays in your game.')}</p>
+        {:else if d.kind === 'remove_world'}
+          {@const w = world(d.world)}
+          <h2 id="dlg-title">{t('Remove {w} from the list?', { w: w?.name ?? '' })}</h2>
+          <p>{w?.shared ? t('The world disappears from this app’s list and is no longer shared from this PC. The game’s backups and the crew’s copies are not touched.') : t('The world disappears from this app’s list. The game’s backups are not touched.')}</p>
+          <p class="muted">{t('This only affects this PC.')}</p>
         {:else if d.kind === 'renew'}
           <h2 id="dlg-title">{t('Make a new invite link?')}</h2>
           {#if isDrive(d.crew)}<p>{t('The current link stops working at once. With OneDrive the link carries access to your folder, so everyone in the crew has to open the new link once to keep sharing.')}</p>
@@ -66,7 +71,7 @@
       </div>
       <div class="dfoot">
         <button class="btn primary" bind:this={ok} id="dlg-ok" onclick={confirmDialog}>
-          {#if d.kind === 'restore'}{t('Add as new save')}{:else if d.kind === 'unshare'}{t('Stop sharing')}{:else if d.kind === 'renew'}{t('Make a new link')}
+          {#if d.kind === 'restore'}{t('Add as new save')}{:else if d.kind === 'unshare'}{t('Stop sharing')}{:else if d.kind === 'remove_world'}{t('Remove from list')}{:else if d.kind === 'renew'}{t('Make a new link')}
           {:else if d.kind === 'remove'}{t('Remove')}{:else if d.kind === 'make_manager'}{t('Make manager')}{:else if d.kind === 'step_down'}{t('Step down')}
           {:else if d.kind === 'takeover'}{t('Take over')}{:else if d.kind === 'fork_switch'}{t('Continue with this version')}{:else if d.kind === 'leave'}{t('Leave crew')}{:else}{t('Join crew')}{/if}
         </button>

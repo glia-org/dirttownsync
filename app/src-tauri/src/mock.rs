@@ -126,6 +126,16 @@ impl Backend for MockBackend {
         })
     }
 
+    async fn remove_world(&self, world: &str) -> Result<(), ActionError> {
+        self.change(|st| {
+            if !matches!(world_mut(st, world)?.state, WorldState::DeletedInGame) {
+                return Err(ActionError::NotAllowed);
+            }
+            st.worlds.retain(|w| w.world != world);
+            Ok(())
+        })
+    }
+
     async fn restore_version(&self, world: &str, version: &str) -> Result<(), ActionError> {
         let n = self.next();
         self.change(|st| {
@@ -413,6 +423,15 @@ mod tests {
         assert!(has(|s| matches!(s, WorldState::StoppedResponding { .. })));
         assert!(has(|s| matches!(s, WorldState::Receiving { .. })));
         assert!(has(|s| matches!(s, WorldState::TwoVersions)));
+        assert!(has(|s| matches!(s, WorldState::DeletedInGame)));
+    }
+
+    #[tokio::test]
+    async fn only_a_deleted_world_can_be_removed() {
+        let m = mock();
+        assert!(m.remove_world("w-sand").await.is_err());
+        m.remove_world("w-gone").await.unwrap();
+        assert!(m.get_state().await.worlds.iter().all(|w| w.world != "w-gone"));
     }
 
     #[tokio::test]

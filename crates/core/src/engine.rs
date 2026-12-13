@@ -43,6 +43,9 @@ pub struct Timings {
     pub settle: Duration,
     /// A member counts as online while its member file is this fresh.
     pub online: Duration,
+    /// A save file missing from the saves folder for this long (or at the first scan) counts as
+    /// deleted in the game.
+    pub gone: Duration,
 }
 
 impl Default for Timings {
@@ -56,6 +59,7 @@ impl Default for Timings {
             member_every: Duration::from_secs(300),
             settle: Duration::from_secs(2),
             online: Duration::from_secs(600),
+            gone: Duration::from_secs(30),
         }
     }
 }
@@ -216,6 +220,8 @@ struct Inner {
     slots: BTreeMap<String, SlotInfo>,
     backups: BTreeMap<String, BackupInfo>,
     missing_since: HashMap<String, Instant>,
+    /// Slots of worlds whose file has been gone for longer than `Timings::gone`.
+    deleted_slots: HashSet<String>,
     scanned: bool,
     notices: Vec<Notice>,
     claim: Option<MyClaim>,
@@ -244,7 +250,7 @@ impl Inner {
     }
     fn attached(&self) -> HashSet<String> {
         let mut s = HashSet::new();
-        for w in &self.worlds {
+        for w in self.worlds.iter().filter(|w| !w.removed) {
             s.extend(w.slot.clone());
             s.extend(w.superseded_slots.iter().cloned());
         }
@@ -260,6 +266,23 @@ impl Inner {
             branch: self.game.manifest.branch.clone(),
             data_stamp: s.data_stamp.clone(),
             language: self.game.language.map(|l| if l == Language::De { "de".into() } else { "en".into() }),
+        }
+    }
+    /// A file was just written to `stem` for `owner`: worlds that still point at the stem from
+    /// before (their file was deleted) keep it only for its backups.
+    fn take_slot(&mut self, stem: &str, owner: &str) {
+        self.deleted_slots.remove(stem);
+        self.missing_since.remove(stem);
+        for w in self.worlds.iter_mut().filter(|w| w.world != owner && w.slot.as_deref() == Some(stem)) {
+            w.slot = None;
+            w.gone_slots.push(stem.to_string());
+        }
+    }
+    /// The world's save was deleted in the game (and has not come back).
+    fn is_deleted(&self, w: &LocalWorld) -> bool {
+        match &w.slot {
+            Some(s) => self.deleted_slots.contains(s) && !self.slots.contains_key(s),
+            None => !w.gone_slots.is_empty(),
         }
     }
     fn open_slot(&self) -> Option<&String> {
@@ -401,6 +424,7 @@ impl Engine {
             slots: BTreeMap::new(),
             backups: BTreeMap::new(),
             missing_since: HashMap::new(),
+            deleted_slots: HashSet::new(),
             scanned: false,
             notices: Vec::new(),
             claim: None,
@@ -646,9 +670,9 @@ impl Engine {
         let initial = !g.scanned;
         g.scanned = true;
         let mut changed = false;
-        // Private worlds whose save is gone for good.
+        // Worlds whose save is gone: they stay listed as deleted in the game.
         let present: HashSet<String> = g.slots.keys().cloned().collect();
-        for w in &g.worlds {
+        for w in g.worlds.iter().filter(|w| !w.removed) {
             if let Some(s) = &w.slot {
                 if present.contains(s) {
                     g.missing_since.remove(s);
@@ -657,11 +681,31 @@ impl Engine {
                 }
             }
         }
-        let gone: HashSet<String> =
-            g.missing_since.iter().filter(|(_, t)| t.elapsed() > Duration::from_secs(30) || initial).map(|(s, _)| s.clone()).collect();
-        let before = g.worlds.len();
-        g.worlds.retain(|w| w.crew.is_some() || w.slot.as_ref().is_none_or(|s| !gone.contains(s)));
-        changed |= g.worlds.len() != before;
+        let gone_after = self.cfg.timings.gone;
+        for (s, t) in &g.missing_since {
+            if t.elapsed() > gone_after || initial {
+                g.deleted_slots.insert(s.clone());
+            }
+        }
+        // A deleted world's file is back: the same content brings the world back, anything
+        // else is another save that took the name.
+        for i in 0..g.worlds.len() {
+            let w = &g.worlds[i];
+            let Some(stem) = w.slot.clone().filter(|s| g.deleted_slots.contains(s) && present.contains(s)) else { continue };
+            let sha = &g.slots[&stem].sha256;
+            let in_crew = w.crew.as_ref().and_then(|c| g.crews.get(c)).and_then(|c| c.cache.versions.get(&w.world)).is_some_and(|vs| vs.values().any(|v| v.sha256 == *sha));
+            let other_holder = g.worlds.iter().any(|o| o.world != w.world && !o.removed && o.slot.as_ref() == Some(&stem));
+            if (*sha == w.last_sha256 || in_crew) && !other_holder {
+                continue;
+            }
+            let w = &mut g.worlds[i];
+            w.slot = None;
+            w.gone_slots.push(stem);
+            changed = true;
+        }
+        let kept: HashSet<String> = g.worlds.iter().filter(|w| !w.removed).filter_map(|w| w.slot.clone()).collect();
+        g.deleted_slots.retain(|s| kept.contains(s) && !present.contains(s));
+        g.missing_since.retain(|s, _| kept.contains(s));
         // Private worlds follow their slot's content.
         for w in g.worlds.iter_mut().filter(|w| w.crew.is_none()) {
             if let Some(info) = w.slot.as_ref().and_then(|s| g.slots.get(s)) {
@@ -678,7 +722,7 @@ impl Engine {
         for (file, info) in fresh {
             let site = parse_slot(&file).unwrap().site;
             // The same content as a world known here or in a crew is that world (spec §6.3).
-            if let Some(w) = g.worlds.iter_mut().find(|w| w.last_sha256 == info.sha256 && w.slot.as_ref().is_none_or(|s| !present.contains(s))) {
+            if let Some(w) = g.worlds.iter_mut().find(|w| !w.removed && w.last_sha256 == info.sha256 && w.slot.as_ref().is_none_or(|s| !present.contains(s))) {
                 w.slot = Some(file.clone());
                 w.slot_created_by_app = false;
                 changed = true;
@@ -705,6 +749,8 @@ impl Engine {
                         last_version: Some(path),
                         copy_of: None,
                         superseded_slots: vec![],
+                        gone_slots: vec![],
+                        removed: false,
                     });
                     changed = true;
                     continue;
@@ -724,15 +770,17 @@ impl Engine {
                 last_version: None,
                 copy_of: None,
                 superseded_slots: vec![],
+                gone_slots: vec![],
+                removed: false,
             };
             if !initial {
                 let earlier = g
                     .worlds
                     .iter()
-                    .filter(|w| w.site == site)
+                    .filter(|w| w.site == site && !w.removed)
                     .max_by_key(|w| w.slot.as_ref().and_then(|s| g.slots.get(s)).map(|i| i.mtime))
                     .map(|w| w.world.clone());
-                if g.worlds.iter().any(|w| w.site == site) {
+                if g.worlds.iter().any(|w| w.site == site && !w.removed) {
                     g.push_notice(NoticeKind::NewGameStarted { world: world.world.clone(), earlier_world: earlier }, &*self.sink);
                 }
             }
@@ -1151,6 +1199,8 @@ impl Engine {
                     last_version: same.as_ref().map(|_| main.clone()),
                     copy_of: None,
                     superseded_slots: vec![],
+                    gone_slots: vec![],
+                    removed: false,
                 });
                 g.save_worlds();
                 arrived = same.is_none();
@@ -1227,11 +1277,14 @@ impl Engine {
                 changed_at: Instant::now(),
             },
         );
+        g.take_slot(&target, world);
         let lw = &mut g.worlds[idx];
         if lw.slot.as_deref() != Some(&target) {
             if let Some(old) = lw.slot.take() {
                 if slot_info.is_some() {
                     lw.superseded_slots.push(old);
+                } else {
+                    lw.gone_slots.push(old);
                 }
             }
             lw.slot = Some(target);
@@ -1321,7 +1374,7 @@ impl Engine {
         let lang = g.language(self.system_language);
         let game_lang = g.game.language.unwrap_or(Language::En);
         let t = now();
-        let mut worlds: Vec<(Option<DateTime<Utc>>, WorldView)> = g.worlds.iter().map(|w| self.world_view(g, w, lang, game_lang, t)).collect();
+        let mut worlds: Vec<(Option<DateTime<Utc>>, WorldView)> = g.worlds.iter().filter(|w| !w.removed).map(|w| self.world_view(g, w, lang, game_lang, t)).collect();
         worlds.sort_by_key(|w| std::cmp::Reverse(w.0));
         let open_world = g.open_slot().and_then(|s| g.worlds.iter().find(|w| w.slot.as_ref() == Some(s))).map(|w| w.world.clone());
         AppState {
@@ -1356,6 +1409,7 @@ impl Engine {
         let me = g.me();
         let lapse = CDuration::from_std(self.cfg.timings.lapse).unwrap();
         let stale = CDuration::from_std(self.cfg.timings.stale).unwrap();
+        let deleted = g.is_deleted(w);
         let playing_here = g.open_slot().is_some() && g.open_slot() == w.slot.as_ref();
         let holder = crew.and_then(|c| sync::holder(&c.cache.claims(), &w.world, c.cache.now(), stale, lapse));
         let fork = head.as_ref().filter(|(_, _, n)| n.fork).map(|(_, _, n)| {
@@ -1385,21 +1439,26 @@ impl Engine {
             WorldState::YouArePlaying
         } else if let Some(Pending::CantPlace { from, needs_update }) = g.pending.get(&w.world) {
             WorldState::CantPlace { from: from.clone(), needs_update: *needs_update }
+        } else if deleted {
+            WorldState::DeletedInGame
         } else if w.crew.is_none() {
             WorldState::OnlyHere
         } else {
             WorldState::UpToDate
         };
+        // A deleted world is described by the game's newest backup of its slot.
+        let backup = if slot.is_none() && deleted { g.backups.values().filter(|b| w.slot.iter().chain(&w.gone_slots).chain(&w.superseded_slots).any(|s| *s == b.slot)).max_by_key(|b| b.mtime) } else { None };
         let last_played = match (&head, slot) {
             (Some((_, v, _)), s) if s.is_none_or(|s| s.sha256 == v.sha256) => {
                 Some(Played { at: v.uploaded_at.clone(), by: v.player.clone(), with: v.with.clone().unwrap_or_default(), hosted: v.hosted })
             }
             (_, Some(s)) => Some(Played { at: fmt_time(s.mtime), by: me.clone(), with: vec![], hosted: false }),
-            _ => None,
+            _ => backup.map(|b| Played { at: fmt_time(b.mtime), by: me.clone(), with: vec![], hosted: false }),
         };
         let sort_key = last_played.as_ref().and_then(|p| parse_time(&p.at));
-        let play_ticks = slot.and_then(|s| s.header.as_ref().map(|h| h.tick as u64)).or(head.as_ref().map(|(_, v, _)| v.tick)).unwrap_or(0);
-        let size = slot.map(|s| s.size).or(head.as_ref().map(|(_, v, _)| v.size)).unwrap_or(0);
+        let play_ticks =
+            slot.and_then(|s| s.header.as_ref().map(|h| h.tick as u64)).or(head.as_ref().map(|(_, v, _)| v.tick)).or(backup.map(|b| b.tick)).unwrap_or(0);
+        let size = slot.map(|s| s.size).or(head.as_ref().map(|(_, v, _)| v.size)).or(backup.map(|b| b.size)).unwrap_or(0);
         let game_row = slot.map(|s| words::game_row(game_lang, s.mtime, t, s.size, play_ticks));
         let (game_version, mods) = match &head {
             Some((_, v, _)) => (v.game.version.clone(), v.mods.iter().map(|m| m.to_ref()).collect()),
@@ -1465,7 +1524,7 @@ impl Engine {
                 });
             }
         }
-        let stems: HashSet<&String> = w.slot.iter().chain(w.superseded_slots.iter()).collect();
+        let stems: HashSet<&String> = w.slot.iter().chain(&w.superseded_slots).chain(&w.gone_slots).collect();
         for (file, b) in &g.backups {
             if !stems.contains(&b.slot) {
                 continue;
@@ -1576,6 +1635,18 @@ impl Engine {
         r.map_err(store_action_err)
     }
 
+    async fn stop_sharing_locked(&self, g: &mut Inner, world: &str, idx: usize) {
+        let lw = &mut g.worlds[idx];
+        lw.crew = None;
+        lw.last_version = None;
+        g.pending.remove(world);
+        g.save_worlds();
+        if g.claim.as_ref().is_some_and(|c| c.world == world) {
+            g.claim.as_mut().unwrap().taken_over_at = None;
+            self.update_claim(g).await;
+        }
+    }
+
     fn find_world(g: &Inner, world: &str) -> Result<usize, ActionError> {
         g.world_idx(world).ok_or_else(|| ActionError::Other("unknown world".into()))
     }
@@ -1665,15 +1736,27 @@ impl Backend for Engine {
     async fn stop_sharing(&self, world: &str) -> Result<(), ActionError> {
         let mut g = self.inner.lock().await;
         let idx = Self::find_world(&g, world)?;
-        let lw = &mut g.worlds[idx];
-        lw.crew = None;
-        lw.last_version = None;
-        g.pending.remove(world);
-        g.save_worlds();
-        if g.claim.as_ref().is_some_and(|c| c.world == world) {
-            g.claim.as_mut().unwrap().taken_over_at = None;
-            self.update_claim(&mut g).await;
+        self.stop_sharing_locked(&mut g, world, idx).await;
+        self.publish(&mut g);
+        Ok(())
+    }
+
+    async fn remove_world(&self, world: &str) -> Result<(), ActionError> {
+        let mut g = self.inner.lock().await;
+        let idx = Self::find_world(&g, world)?;
+        let w = g.worlds[idx].clone();
+        if w.removed || !g.is_deleted(&w) {
+            return Err(ActionError::NotAllowed);
         }
+        if w.crew.is_some() {
+            self.stop_sharing_locked(&mut g, world, idx).await;
+            // The record stays, hidden, so the crew's copy is not placed here again.
+            g.worlds[idx].removed = true;
+        } else {
+            g.worlds.remove(idx);
+        }
+        g.transfers.remove(world);
+        g.save_worlds();
         self.publish(&mut g);
         Ok(())
     }
@@ -1721,6 +1804,7 @@ impl Backend for Engine {
                 changed_at: Instant::now(),
             },
         );
+        g.take_slot(&target, "");
         g.worlds.push(LocalWorld {
             world: new_id(),
             crew: None,
@@ -1734,6 +1818,8 @@ impl Backend for Engine {
             last_version: None,
             copy_of: None,
             superseded_slots: vec![],
+            gone_slots: vec![],
+            removed: false,
         });
         g.save_worlds();
         self.publish(&mut g);

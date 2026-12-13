@@ -19,7 +19,8 @@ export type WorldState =
   | { kind: 'playing'; device: string; name: string; since: string }
   | { kind: 'stopped_responding'; device: string; name: string; silent_since: string; free_at: string }
   | { kind: 'cant_place'; from: string; needs_update: boolean }
-  | { kind: 'two_versions' };
+  | { kind: 'two_versions' }
+  | { kind: 'deleted_in_game' };
 
 export interface Played { at: string; by: string; with: string[]; hosted: boolean }
 export interface GameRow { saved: string; size: string; play: string }

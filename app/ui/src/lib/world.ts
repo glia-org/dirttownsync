@@ -3,7 +3,7 @@ import { fmtAgo, fmtPercent, fmtPlay, fmtSince, gameRowText, gameWords, minutesF
 import { t } from './i18n.svelte';
 import type { AppState, WorldView } from './types';
 
-export type ChipKind = 'ok' | 'sync' | 'wait' | 'play' | 'local' | 'fork' | 'you' | 'stale';
+export type ChipKind = 'ok' | 'sync' | 'wait' | 'play' | 'local' | 'fork' | 'you' | 'stale' | 'gone';
 export interface Chip { k: ChipKind; icon: string; text: string; p?: number; detail?: string; live?: boolean; arriving?: boolean }
 export type WorldX = WorldView & { copy_of?: { world: string; head: string; by: string } };
 
@@ -44,6 +44,8 @@ export function chipOf(w: WorldView): Chip {
     case 'you_are_playing': return { k: 'you', icon: 'pad', text: t('You’re playing'), detail: w.shared ? undefined : t('only on this PC') };
     case 'playing': return { k: 'play', icon: 'pad', text: t('In use'), live: true, detail: t('{n} is playing', { n: s.name }) };
     case 'stopped_responding': return { k: 'stale', icon: 'pcoff', text: t('Stopped responding'), detail: t('{n}’s PC stopped responding', { n: s.name }) };
+    case 'deleted_in_game':
+      return { k: 'gone', icon: 'trash', text: t('Deleted in game'), detail: w.shared ? t('Comes back with the crew’s next save') : t('Earlier versions can still be played') };
     case 'two_versions': return { k: 'fork', icon: 'fork', text: t('Two versions'), detail: t('Two versions · choose one') };
   }
 }

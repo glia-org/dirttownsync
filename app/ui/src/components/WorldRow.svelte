@@ -24,5 +24,5 @@
     {/if}
   </span>
   <span class="wmeta">{#if chip.detail && chip.k !== 'play'}<span class="wdetail">{chip.detail}</span>{' · '}{/if}{metaText(w, me())}</span>
-  <span class="whint"><Icon name="map" />{hintLine(w, ui.app!)}</span>
+  {#if w.state.kind !== 'deleted_in_game'}<span class="whint"><Icon name="map" />{hintLine(w, ui.app!)}</span>{/if}
 </button>

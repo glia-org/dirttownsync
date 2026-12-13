@@ -33,6 +33,7 @@ import map from '@phosphor-icons/core/bold/map-trifold-bold.svg?raw';
 import power from '@phosphor-icons/core/bold/power-bold.svg?raw';
 import restore from '@phosphor-icons/core/bold/clock-counter-clockwise-bold.svg?raw';
 import invite from '@phosphor-icons/core/bold/envelope-simple-bold.svg?raw';
+import trash from '@phosphor-icons/core/bold/trash-bold.svg?raw';
 import steam from '@phosphor-icons/core/bold/steam-logo-bold.svg?raw';
 import lang from '@phosphor-icons/core/bold/translate-bold.svg?raw';
 import peg from '@phosphor-icons/core/duotone/flag-pennant-duotone.svg?raw';
@@ -45,7 +46,7 @@ const inner = (svg: string) => svg.replace(/^\s*<svg[^>]*>|<\/svg>\s*$/g, '').re
 
 const raw: Record<string, string> = {
   worlds, crew, settings, check, checkc, up, down, clock, pc, pad, fork, share, copy, renew, cloud, folder, warn, info, chev, back,
-  pencil, ext, puzzle, pcoff, personx, manager, close, plus, map, power, restore, invite, steam, lang, peg, winmin, winmax, winclose
+  pencil, ext, puzzle, pcoff, personx, manager, close, plus, map, power, restore, trash, invite, steam, lang, peg, winmin, winmax, winclose
 };
 
 export const IP: Record<string, string> = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, inner(v)]));

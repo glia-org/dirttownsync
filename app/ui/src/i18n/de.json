@@ -479,5 +479,18 @@
  "The token lacks the permission {name}.": "Dem Token fehlt die Berechtigung {name}.",
  "The crew’s storage doesn’t answer yet. Try again in a few minutes.": "Der Speicher der Crew antwortet noch nicht. Versuch es in ein paar Minuten noch einmal.",
  "Cloudflare refused: {detail}": "Cloudflare hat abgelehnt: {detail}",
- "No connection to Cloudflare.": "Keine Verbindung zu Cloudflare."
+ "No connection to Cloudflare.": "Keine Verbindung zu Cloudflare.",
+ "Deleted in game": "Im Spiel gelöscht",
+ "Comes back with the crew’s next save": "Kommt mit dem nächsten Speicherstand der Crew zurück",
+ "Earlier versions can still be played": "Frühere Versionen kannst du noch spielen",
+ "Deleted in the game": "Im Spiel gelöscht",
+ "This world comes back with the crew’s next save. “Play this version again” brings it back now.": "Diese Welt kommt mit dem nächsten Speicherstand der Crew zurück. Mit „Diese Version wieder spielen“ holst du sie jetzt zurück.",
+ "The save is gone from the game, but the world stays in this list. “Play this version again” brings an earlier one back.": "Der Speicherstand ist im Spiel nicht mehr da, aber die Welt bleibt in dieser Liste. Mit „Diese Version wieder spielen“ holst du eine frühere zurück.",
+ "The save is gone from the game, and no earlier version is left to play again.": "Der Speicherstand ist im Spiel nicht mehr da, und es gibt keine frühere Version mehr, die du wieder spielen könntest.",
+ "Remove from list…": "Aus der Liste entfernen …",
+ "Remove from list": "Aus der Liste entfernen",
+ "Remove {w} from the list?": "{w} aus der Liste entfernen?",
+ "The world disappears from this app’s list and is no longer shared from this PC. The game’s backups and the crew’s copies are not touched.": "Die Welt verschwindet aus der Liste dieser App und wird von diesem PC nicht mehr geteilt. Die Backups des Spiels und die Kopien der Crew bleiben unberührt.",
+ "The world disappears from this app’s list. The game’s backups are not touched.": "Die Welt verschwindet aus der Liste dieser App. Die Backups des Spiels bleiben unberührt.",
+ "This only affects this PC.": "Das betrifft nur diesen PC."
 }
