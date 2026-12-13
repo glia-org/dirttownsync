@@ -1,11 +1,11 @@
 {
-  "version": "0.1.3",
-  "notes": "You hear about updates, and a stopped-sharing world no longer comes back.",
-  "pub_date": "2026-12-13T17:15:13Z",
+  "version": "0.1.4",
+  "notes": "Worlds no longer wait after a game update; Steam names everywhere; faster crew checks.",
+  "pub_date": "2026-12-13T19:33:00Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNWNRbmJ3dmJQcGtFaytkTEowTCtKdDI4aGNzcXdNN1RyTGFaU1Z6eHg3ZWdWbmQ3ajV0N2lvNXF5aExHc3hoN21USkFGUXZtQzZxdjlwYWo4WnpvQTg5SnRNQ3BGNUFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTgyMTEyCWZpbGU6RGlydCBUb3duIFN5bmNfMC4xLjNfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS4zCkx2SnBSY1ViSUlVYzNuM2FGWG9Kb01XNEgwd29KNUVRYWVYWEJyNFRMQ05PbkJZVStFL2duYzgwa1Fab0V6aDIzYU5PMTF6NGFCNHNYeTF4MW14ZEFRPT0K",
-      "url": "https://github.com/glia-org/dirttownsync/releases/download/v0.1.3/DirtTownSync_0.1.3_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNWNRbmJ3dmJQcHN1TEVaTHN0eEwwZ0xqNnM1dTdsbmJhUmFRUjdsaGxNVmhMUFFwQlF6RXpuaElEMks5N3ppQWZUeGxNdFdpY0ViZlFlbk94WWExUWRlOHhqeUI0a1FZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTkwMzc5CWZpbGU6RGlydCBUb3duIFN5bmNfMC4xLjRfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS40ClROa1FtL0x0VTlzWHVTV1VBMjk4cjZnbjVWSG5OZUg0S3FueFNDVHdUSGxXUUpyTEQzNlhhaDNxUFJqeEVrYW1rWWtZY2VDRy93VzhHMGQ0dUpBL0FBPT0K",
+      "url": "https://github.com/glia-org/dirttownsync/releases/download/v0.1.4/DirtTownSync_0.1.4_x64-setup.exe"
     }
   }
 }
