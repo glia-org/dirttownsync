@@ -90,8 +90,13 @@
   <div class="card"><div class="gamehint"><Icon name="map" /><div>
     <div class="t-cap">{t('Find it in the game')}</div>
     <div class="crumbs"><span>{w.site_title}</span><span class="sep">→</span><span>{gw.load}</span><span class="sep">→</span><span>{t('this row')}</span></div>
-    <div class="t-cap" style="margin-top:.5em">{heading}: {w.site_title.toUpperCase()} · {app.game.language === 'en' ? 'SAVED · SIZE · PLAY TIME' : 'GESPEICHERT · GRÖSSE · SPIELZEIT'}</div>
-    <div class="gamerow">{#each gameRowParts(w) as part}<span>{part}</span>{/each}</div></div></div></div>
+    {#if gameRowParts(w).length}
+    <div class="gametable">
+      <div class="gt-site">{heading}: {w.site_title.toUpperCase()}</div>
+      {#each (app.game.language === 'en' ? ['SAVED', 'SIZE', 'PLAY TIME'] : ['GESPEICHERT', 'GRÖSSE', 'SPIELZEIT']) as label}<div class="gt-h">{label}</div>{/each}
+      {#each gameRowParts(w) as part}<div class="gt-v">{part}</div>{/each}
+    </div>
+    {/if}</div></div></div>
   {/if}
 
   {#if !(gone && !w.shared)}
