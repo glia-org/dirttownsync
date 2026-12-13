@@ -32,9 +32,9 @@ A second instance on one PC (for testing) runs with the environment variable `DT
 
 ## Build environment (Windows PC, from WSL)
 
-- Rust (stable, MSVC) as `/mnt/c/Users/<user>/.cargo/bin/cargo.exe`; run it from a folder under `/mnt/c`. Use your own target folder: `CARGO_TARGET_DIR='C:\Users\<user>\source\repos\dirttown\target-<part>'` so parallel builds do not wait on each other.
+- Rust (stable, MSVC) as `cargo.exe` from the Windows user's `.cargo\bin`; run it from a folder under `/mnt/c`. Use your own target folder: ``WSLENV=CARGO_TARGET_DIR CARGO_TARGET_DIR='<repo>\target-<part>'`` so parallel builds do not wait on each other.
 - Node 26 / npm 11 on Windows: `cmd.exe /c "npm …"` from a folder under `/mnt/c`.
-- Real game data (read only, never write): `/mnt/c/Users/<user>/AppData/Roaming/Dirt Town/<account>/` (`saves/`, `backup/`, `log/`, `settings.machine.toml`, `mods/`), log `…/Dirt Town/dirttown.log`, Steam manifest `/mnt/c/Program Files (x86)/Steam/steamapps/appmanifest_5275590.acf`. Copy what tests need into the crate's test fixtures (save headers only: the first 4 KB of a save is enough for header tests; do not copy whole saves into the repository).
+- Real game data (read only, never write): `%APPDATA%\Dirt Town\<account id>\` (`saves/`, `backup/`, `log/`, `settings.machine.toml`, `mods/`), log `%APPDATA%\Dirt Town\dirttown.log`, Steam manifest `steamapps\appmanifest_5275590.acf` in the Steam folder; the real-folder tests run when `DTS_REAL_GAME_DIR` names the account folder. Copy what tests need into the crate's test fixtures (save headers only: the first 4 KB of a save is enough for header tests; do not copy whole saves into the repository).
 - Before starting any Windows program other than cargo, node/npm and Edge, check that Escape from Tarkov is not running (`tasklist.exe /FI "IMAGENAME eq EscapeFromTarkov.exe"`); never touch its process or files.
 - No git commits (no git identity is configured yet). Do not change files outside your part, except adding yourself to nothing: the workspace `Cargo.toml` already lists all members.
 

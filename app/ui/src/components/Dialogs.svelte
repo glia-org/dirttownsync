@@ -1,0 +1,77 @@
+<script lang="ts">
+  import { fmtDay, fmtPlay, gameJustNowRow, gameWords } from '../lib/format';
+  import { t } from '../lib/i18n.svelte';
+  import { confirmDialog, copyOf, ui, world } from '../lib/store.svelte';
+  import { capFirst, shortName } from '../lib/world';
+
+  const d = $derived(ui.dialog);
+  const app = $derived(ui.app!);
+  const gw = $derived(gameWords(app));
+  let ok: HTMLButtonElement | undefined = $state();
+  $effect(() => { if (d && ok) ok.focus({ preventScroll: true }); });
+  const crewOf = (id: string) => app.crews.find((c) => c.crew === id);
+  const member = (crewId: string, device: string) => crewOf(crewId)?.members.find((m) => m.device === device);
+  const colors = ['#9a4f1c', '#5f6b1f', '#46586a', '#8e3b2a', '#86600e', '#4a4a48', '#3f6b4a'];
+  const isDrive = (id: string) => ['one_drive', 'dropbox', 'google_drive'].includes(crewOf(id)?.kind ?? '');
+</script>
+
+{#if d}
+  <div class="smoke">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+      <div class="dbody">
+        {#if d.kind === 'restore'}
+          {@const w = world(d.world)}
+          {@const v = w?.versions.find((x) => x.id === d.version)}
+          <h2 id="dlg-title">{t('Play the version of {d} again?', { d: v ? fmtDay(v.at) : '' })}</h2>
+          <p>{t('The app adds it to the game as a new save. Your current world stays as it is, and nothing is overwritten.')}</p>
+          {#if w && v}<p class="muted">{t('Afterwards: {s} → {load} → the row “{row}” (play time {p}).', { s: w.site_title, load: gw.load, row: gameJustNowRow(app, w, v.play_ticks), p: fmtPlay(v.play_ticks) })}</p>{/if}
+        {:else if d.kind === 'unshare'}
+          <h2 id="dlg-title">{t('Stop sharing {w}?', { w: world(d.world)?.name ?? '' })}</h2>
+          <p>{t('Friends keep the copy they have but get no newer saves from you. The world stays in your game.')}</p>
+        {:else if d.kind === 'renew'}
+          <h2 id="dlg-title">{t('Make a new invite link?')}</h2>
+          {#if isDrive(d.crew)}<p>{t('The current link stops working at once. With OneDrive the link carries access to your folder, so everyone in the crew has to open the new link once to keep sharing.')}</p>
+          {:else}<p>{t('The current link stops working at once. Everyone who already joined stays in the crew and keeps sharing.')}</p><p class="muted">{t('Do this if the link reached someone who shouldn’t have it.')}</p>{/if}
+        {:else if d.kind === 'remove'}
+          {@const m = member(d.crew, d.device)}
+          <h2 id="dlg-title">{t('Remove {n} from the crew?', { n: m?.name ?? '' })}</h2>
+          <p>{t('{n}’s PC can no longer send or receive the crew’s worlds. Worlds already on it stay there.', { n: m?.name ?? '' })}</p><p class="muted">{t('To come back, {n} needs a new invite from you.', { n: m?.name ?? '' })}</p>
+        {:else if d.kind === 'make_manager'}
+          {@const m = member(d.crew, d.device)}
+          <h2 id="dlg-title">{t('Make {n} a manager?', { n: m?.name ?? '' })}</h2>
+          <p>{t('Managers can remove members, make a new invite link and make others managers. With more than one manager, the crew keeps working if one of their PCs is lost.')}</p>
+        {:else if d.kind === 'step_down'}
+          <h2 id="dlg-title">{t('Step down as manager?')}</h2>
+          <p>{t('You can no longer remove members or make a new invite link. The other managers keep the crew running.')}</p>
+        {:else if d.kind === 'takeover'}
+          {@const w = world(d.world)}
+          {@const n = w?.state.kind === 'stopped_responding' ? w.state.name : ''}
+          <h2 id="dlg-title">{t('Take over {w}?', { w: w?.name ?? '' })}</h2>
+          <p>{t('Do this only if {n} isn’t playing any more. You continue from {n}’s last save; anything played after it stays on {n}’s PC.', { n })}</p><p class="muted">{t('If that PC comes back and sends newer play, the crew gets two versions and picks one. Nothing is lost.')}</p>
+        {:else if d.kind === 'fork_switch'}
+          {@const cp = (() => { const w = world(d.world); return w ? copyOf(w) : undefined; })()}
+          <h2 id="dlg-title">{t('Continue with {n}’s version instead?', { n: cp?.by ?? '' })}</h2>
+          <p>{t('Everyone in the crew gets {n}’s version as the one that continues. The version the crew plays now is kept as a copy.', { n: cp?.by ?? '' })}</p>
+        {:else if d.kind === 'leave'}
+          <h2 id="dlg-title">{t('Leave {crew}?', { crew: crewOf(d.crew)?.name ?? '' })}</h2>
+          <p>{t('This PC stops sending and receiving the crew’s worlds. The worlds stay in your game.')}</p>
+        {:else if d.kind === 'join'}
+          <h2 id="dlg-title">{t('Join {n}’s crew?', { n: d.preview.members[0] ?? d.preview.crew_name })}</h2>
+          <div class="card" style="display:flex;gap:.9em;align-items:center;margin-bottom:.8em;flex-wrap:wrap">
+            <span style="display:flex">{#each d.preview.members.slice(0, 6) as m, i}<span class="avatar" style="background:{colors[i % colors.length]};margin-left:{i ? '-.5em' : '0'};border:2px solid var(--card)">{m[0]}</span>{/each}</span>
+            <div><b>{d.preview.crew_name}</b><div class="t-cap">{t('{c} members', { c: d.preview.members.length })} · {t('{c} worlds', { c: d.preview.worlds })}</div></div></div>
+          <p>{t('The crew’s worlds arrive in your game, and your saves of them go back to the crew. You don’t need an account.')}</p>
+          <p class="muted">{t('Your own worlds stay private until you share them.')}</p>
+        {/if}
+      </div>
+      <div class="dfoot">
+        <button class="btn primary" bind:this={ok} id="dlg-ok" onclick={confirmDialog}>
+          {#if d.kind === 'restore'}{t('Add as new save')}{:else if d.kind === 'unshare'}{t('Stop sharing')}{:else if d.kind === 'renew'}{t('Make a new link')}
+          {:else if d.kind === 'remove'}{t('Remove')}{:else if d.kind === 'make_manager'}{t('Make manager')}{:else if d.kind === 'step_down'}{t('Step down')}
+          {:else if d.kind === 'takeover'}{t('Take over')}{:else if d.kind === 'fork_switch'}{t('Continue with this version')}{:else if d.kind === 'leave'}{t('Leave crew')}{:else}{t('Join crew')}{/if}
+        </button>
+        <button class="btn" onclick={() => (ui.dialog = null)}>{t('Cancel')}</button>
+      </div>
+    </div>
+  </div>
+{/if}

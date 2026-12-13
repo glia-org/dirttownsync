@@ -1,0 +1,857 @@
+{
+ "device": "paul-pc",
+ "me": "Paul",
+ "language": "en",
+ "game": {
+  "found": true,
+  "running": true,
+  "account_id": "PaulDigs",
+  "saves_folder": "C:\\Users\\<user>\\AppData\\Roaming\\Dirt Town\\<account>\\saves",
+  "version": "0.2.0",
+  "steam_build": 5275590,
+  "update_waiting": false,
+  "language": "de",
+  "mods": [
+   {
+    "id": "big_excavator",
+    "name": "Big Excavator",
+    "fingerprint": "be01",
+    "workshop_item": 3300001
+   },
+   {
+    "id": "road_kit",
+    "name": "Road Kit",
+    "fingerprint": "rk01",
+    "workshop_item": 3300002
+   }
+  ],
+  "open_world": "w-new",
+  "hosting": false
+ },
+ "worlds": [
+  {
+   "name_is_suggested": false,
+   "slot": "flower_hill_2",
+   "crew": "sunday-diggers",
+   "shared": true,
+   "last_played": {
+    "at": "2026-12-12T23:14:00Z",
+    "by": "Paul",
+    "with": [
+     "Anna"
+    ],
+    "hosted": false
+   },
+   "play_ticks": 295200,
+   "size": 8400000,
+   "game_row": {
+    "saved": "VOR 11 H",
+    "size": "8 MB",
+    "play": "1 h 22 min"
+   },
+   "game_version": "0.2.0",
+   "mods": [
+    {
+     "id": "big_excavator",
+     "name": "Big Excavator",
+     "fingerprint": "be01",
+     "workshop_item": 3300001
+    },
+    {
+     "id": "road_kit",
+     "name": "Road Kit",
+     "fingerprint": "rk01",
+     "workshop_item": 3300002
+    }
+   ],
+   "versions": [
+    {
+     "id": "sand-5",
+     "at": "2026-12-12T23:14:00Z",
+     "by": "Paul",
+     "with": [
+      "Anna"
+     ],
+     "play_ticks": 295200,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": true
+    },
+    {
+     "id": "sand-4",
+     "at": "2026-12-12T20:40:00Z",
+     "by": "Anna",
+     "with": [
+      "Paul"
+     ],
+     "play_ticks": 226800,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": false
+    },
+    {
+     "id": "sand-3",
+     "at": "2026-12-10T18:05:00Z",
+     "by": "Paul",
+     "with": [],
+     "play_ticks": 147600,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": false
+    },
+    {
+     "id": "sand-2",
+     "at": "2026-12-08T19:30:00Z",
+     "by": "Paul",
+     "with": [
+      "Anna"
+     ],
+     "play_ticks": 79200,
+     "on_this_pc": true,
+     "in_crew": false,
+     "current": false
+    },
+    {
+     "id": "sand-1",
+     "at": "2026-12-07T17:02:00Z",
+     "by": "Paul",
+     "with": [],
+     "play_ticks": 21600,
+     "on_this_pc": true,
+     "in_crew": false,
+     "current": false
+    }
+   ],
+   "warnings": [],
+   "fork": null,
+   "world": "w-sand",
+   "name": "Flower Hill – sand pit with Anna",
+   "site": "flower_hill",
+   "site_title": "Flower Hill",
+   "state": {
+    "kind": "up_to_date"
+   }
+  },
+  {
+   "name_is_suggested": false,
+   "slot": "flower_hill_3",
+   "crew": null,
+   "shared": false,
+   "last_played": {
+    "at": "2026-12-10T21:51:00Z",
+    "by": "Paul",
+    "with": [],
+    "hosted": false
+   },
+   "play_ticks": 7200,
+   "size": 2100000,
+   "game_row": {
+    "saved": "VOR 3 TAGEN",
+    "size": "2 MB",
+    "play": "2 min"
+   },
+   "game_version": "0.2.0",
+   "mods": [
+    {
+     "id": "road_kit",
+     "name": "Road Kit",
+     "fingerprint": "rk01",
+     "workshop_item": 3300002
+    }
+   ],
+   "versions": [
+    {
+     "id": "solo-1",
+     "at": "2026-12-10T21:51:00Z",
+     "by": "Paul",
+     "with": [],
+     "play_ticks": 7200,
+     "on_this_pc": true,
+     "in_crew": false,
+     "current": true
+    }
+   ],
+   "warnings": [],
+   "fork": null,
+   "world": "w-solo",
+   "name": "Flower Hill – solo test",
+   "site": "flower_hill",
+   "site_title": "Flower Hill",
+   "state": {
+    "kind": "only_here"
+   }
+  },
+  {
+   "name_is_suggested": false,
+   "slot": "valley_1",
+   "crew": "sunday-diggers",
+   "shared": true,
+   "last_played": {
+    "at": "2026-12-13T10:16:00Z",
+    "by": "Anna",
+    "with": [
+     "Ben"
+    ],
+    "hosted": true
+   },
+   "play_ticks": 2264400,
+   "size": 14700000,
+   "game_row": {
+    "saved": "VOR 4 MIN",
+    "size": "15 MB",
+    "play": "10 h 29 min"
+   },
+   "game_version": "0.2.0",
+   "mods": [
+    {
+     "id": "big_excavator",
+     "name": "Big Excavator",
+     "fingerprint": "be01",
+     "workshop_item": 3300001
+    },
+    {
+     "id": "road_kit",
+     "name": "Road Kit",
+     "fingerprint": "rk01",
+     "workshop_item": 3300002
+    }
+   ],
+   "versions": [
+    {
+     "id": "road-5",
+     "at": "2026-12-13T10:16:00Z",
+     "by": "Anna",
+     "with": [
+      "Ben"
+     ],
+     "play_ticks": 2264400,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": true
+    },
+    {
+     "id": "road-4",
+     "at": "2026-12-11T22:05:00Z",
+     "by": "Anna",
+     "with": [
+      "Ben",
+      "Paul"
+     ],
+     "play_ticks": 2174400,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": false
+    },
+    {
+     "id": "road-3",
+     "at": "2026-12-09T21:10:00Z",
+     "by": "Ben",
+     "with": [
+      "Anna"
+     ],
+     "play_ticks": 1839600,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": false
+    },
+    {
+     "id": "road-2",
+     "at": "2026-12-06T16:45:00Z",
+     "by": "Paul",
+     "with": [
+      "Anna"
+     ],
+     "play_ticks": 1476000,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": false
+    },
+    {
+     "id": "road-1",
+     "at": "2026-12-04T20:20:00Z",
+     "by": "Anna",
+     "with": [],
+     "play_ticks": 1087200,
+     "on_this_pc": false,
+     "in_crew": true,
+     "current": false
+    }
+   ],
+   "warnings": [],
+   "fork": null,
+   "world": "w-road",
+   "name": "Valley – the big road",
+   "site": "valley",
+   "site_title": "Valley",
+   "state": {
+    "kind": "playing",
+    "device": "anna-pc",
+    "name": "Anna",
+    "since": "2026-12-13T09:55:00Z"
+   }
+  },
+  {
+   "name_is_suggested": false,
+   "slot": "valley_2",
+   "crew": "sunday-diggers",
+   "shared": true,
+   "last_played": {
+    "at": "2026-12-12T20:30:00Z",
+    "by": "Ben",
+    "with": [
+     "Chris"
+    ],
+    "hosted": false
+   },
+   "play_ticks": 900000,
+   "size": 9900000,
+   "game_row": {
+    "saved": "GESTERN",
+    "size": "10 MB",
+    "play": "4 h 10 min"
+   },
+   "game_version": "0.2.0",
+   "mods": [
+    {
+     "id": "big_excavator",
+     "name": "Big Excavator",
+     "fingerprint": "be01",
+     "workshop_item": 3300001
+    },
+    {
+     "id": "road_kit",
+     "name": "Road Kit",
+     "fingerprint": "rk01",
+     "workshop_item": 3300002
+    }
+   ],
+   "versions": [
+    {
+     "id": "river-3",
+     "at": "2026-12-12T20:30:00Z",
+     "by": "Ben",
+     "with": [
+      "Chris"
+     ],
+     "play_ticks": 900000,
+     "on_this_pc": false,
+     "in_crew": true,
+     "current": true
+    },
+    {
+     "id": "river-2",
+     "at": "2026-12-11T19:15:00Z",
+     "by": "Paul",
+     "with": [
+      "Ben"
+     ],
+     "play_ticks": 594000,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": false
+    },
+    {
+     "id": "river-1",
+     "at": "2026-12-07T18:40:00Z",
+     "by": "Chris",
+     "with": [],
+     "play_ticks": 324000,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": false
+    }
+   ],
+   "warnings": [],
+   "fork": null,
+   "world": "w-river",
+   "name": "Valley – river crossing",
+   "site": "valley",
+   "site_title": "Valley",
+   "state": {
+    "kind": "receiving",
+    "from": "Ben",
+    "fraction": 0.64
+   }
+  },
+  {
+   "name_is_suggested": false,
+   "slot": null,
+   "crew": "sunday-diggers",
+   "shared": true,
+   "last_played": {
+    "at": "2026-12-13T10:12:00Z",
+    "by": "Chris",
+    "with": [],
+    "hosted": false
+   },
+   "play_ticks": 691200,
+   "size": 6300000,
+   "game_row": {
+    "saved": "VOR 8 MIN",
+    "size": "6 MB",
+    "play": "3 h 12 min"
+   },
+   "game_version": "0.2.0",
+   "mods": [
+    {
+     "id": "big_excavator",
+     "name": "Big Excavator",
+     "fingerprint": "be01",
+     "workshop_item": 3300001
+    },
+    {
+     "id": "road_kit",
+     "name": "Road Kit",
+     "fingerprint": "rk01",
+     "workshop_item": 3300002
+    }
+   ],
+   "versions": [
+    {
+     "id": "mill-2",
+     "at": "2026-12-13T10:12:00Z",
+     "by": "Chris",
+     "with": [],
+     "play_ticks": 691200,
+     "on_this_pc": false,
+     "in_crew": true,
+     "current": true
+    },
+    {
+     "id": "mill-1",
+     "at": "2026-12-09T18:00:00Z",
+     "by": "Chris",
+     "with": [
+      "Dana"
+     ],
+     "play_ticks": 576000,
+     "on_this_pc": false,
+     "in_crew": true,
+     "current": false
+    }
+   ],
+   "warnings": [],
+   "fork": null,
+   "world": "w-mill",
+   "name": "Valley – old mill",
+   "site": "valley",
+   "site_title": "Valley",
+   "state": {
+    "kind": "stopped_responding",
+    "device": "chris-deck",
+    "name": "Chris",
+    "silent_since": "2026-12-13T10:14:00Z",
+    "free_at": "2026-12-13T10:27:00Z"
+   }
+  },
+  {
+   "name_is_suggested": false,
+   "slot": null,
+   "crew": "sunday-diggers",
+   "shared": true,
+   "last_played": {
+    "at": "2026-12-12T21:05:00Z",
+    "by": "Anna",
+    "with": [],
+    "hosted": false
+   },
+   "play_ticks": 738000,
+   "size": 9600000,
+   "game_row": {
+    "saved": "GESTERN",
+    "size": "10 MB",
+    "play": "3 h 25 min"
+   },
+   "game_version": "0.2.0",
+   "mods": [
+    {
+     "id": "big_excavator",
+     "name": "Big Excavator",
+     "fingerprint": "be01",
+     "workshop_item": 3300001
+    },
+    {
+     "id": "road_kit",
+     "name": "Road Kit",
+     "fingerprint": "rk01",
+     "workshop_item": 3300002
+    }
+   ],
+   "versions": [
+    {
+     "id": "cabin-3",
+     "at": "2026-12-12T21:05:00Z",
+     "by": "Anna",
+     "with": [],
+     "play_ticks": 738000,
+     "on_this_pc": false,
+     "in_crew": true,
+     "current": false
+    },
+    {
+     "id": "cabin-2",
+     "at": "2026-12-12T20:30:00Z",
+     "by": "Ben",
+     "with": [
+      "Chris"
+     ],
+     "play_ticks": 900000,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": false
+    },
+    {
+     "id": "cabin-1",
+     "at": "2026-12-11T19:15:00Z",
+     "by": "Paul",
+     "with": [
+      "Ben"
+     ],
+     "play_ticks": 594000,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": false
+    }
+   ],
+   "warnings": [],
+   "fork": {
+    "heads": [
+     {
+      "id": "cabin-3",
+      "by": "Anna",
+      "at": "2026-12-12T21:05:00Z",
+      "play_ticks": 738000
+     },
+     {
+      "id": "cabin-2",
+      "by": "Ben",
+      "at": "2026-12-12T20:30:00Z",
+      "play_ticks": 900000
+     }
+    ]
+   },
+   "world": "w-cabin",
+   "name": "Flower Hill – lake cabin",
+   "site": "flower_hill",
+   "site_title": "Flower Hill",
+   "state": {
+    "kind": "two_versions"
+   }
+  },
+  {
+   "name_is_suggested": false,
+   "slot": "flower_hill_4",
+   "crew": "sunday-diggers",
+   "shared": true,
+   "last_played": {
+    "at": "2026-12-12T19:00:00Z",
+    "by": "Ben",
+    "with": [],
+    "hosted": false
+   },
+   "play_ticks": 234000,
+   "size": 4000000,
+   "game_row": {
+    "saved": "GESTERN",
+    "size": "4 MB",
+    "play": "1 h 05 min"
+   },
+   "game_version": "0.2.0",
+   "mods": [
+    {
+     "id": "big_excavator",
+     "name": "Big Excavator",
+     "fingerprint": "be01",
+     "workshop_item": 3300001
+    },
+    {
+     "id": "road_kit",
+     "name": "Road Kit",
+     "fingerprint": "rk01",
+     "workshop_item": 3300002
+    }
+   ],
+   "versions": [
+    {
+     "id": "lake-2",
+     "at": "2026-12-12T19:00:00Z",
+     "by": "Ben",
+     "with": [],
+     "play_ticks": 234000,
+     "on_this_pc": false,
+     "in_crew": true,
+     "current": true
+    },
+    {
+     "id": "lake-1",
+     "at": "2026-12-10T19:00:00Z",
+     "by": "Paul",
+     "with": [],
+     "play_ticks": 108000,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": false
+    }
+   ],
+   "warnings": [],
+   "fork": null,
+   "world": "w-lake",
+   "name": "Flower Hill – lake house",
+   "site": "flower_hill",
+   "site_title": "Flower Hill",
+   "state": {
+    "kind": "waiting_for_game",
+    "from": "Ben"
+   }
+  },
+  {
+   "name_is_suggested": true,
+   "slot": "flower_hill_5",
+   "crew": null,
+   "shared": false,
+   "last_played": {
+    "at": "2026-12-13T10:18:00Z",
+    "by": "Paul",
+    "with": [
+     "Anna",
+     "Ben"
+    ],
+    "hosted": false
+   },
+   "play_ticks": 21600,
+   "size": 3000000,
+   "game_row": {
+    "saved": "GERADE EBEN",
+    "size": "3 MB",
+    "play": "6 min"
+   },
+   "game_version": "0.2.0",
+   "mods": [
+    {
+     "id": "big_excavator",
+     "name": "Big Excavator",
+     "fingerprint": "be01",
+     "workshop_item": 3300001
+    },
+    {
+     "id": "road_kit",
+     "name": "Road Kit",
+     "fingerprint": "rk01",
+     "workshop_item": 3300002
+    }
+   ],
+   "versions": [
+    {
+     "id": "new-1",
+     "at": "2026-12-13T10:18:00Z",
+     "by": "Paul",
+     "with": [
+      "Anna",
+      "Ben"
+     ],
+     "play_ticks": 21600,
+     "on_this_pc": true,
+     "in_crew": false,
+     "current": true
+    }
+   ],
+   "warnings": [],
+   "fork": null,
+   "world": "w-new",
+   "name": "Flower Hill · with Anna & Ben",
+   "site": "flower_hill",
+   "site_title": "Flower Hill",
+   "state": {
+    "kind": "you_are_playing"
+   }
+  }
+ ],
+ "crews": [
+  {
+   "crew": "sunday-diggers",
+   "name": "Sunday Diggers",
+   "kind": "cloudflare",
+   "me_manager": true,
+   "members": [
+    {
+     "device": "paul-pc",
+     "name": "Paul",
+     "is_me": true,
+     "manager": true,
+     "online": true,
+     "last_seen": "2026-12-13T10:20:00Z",
+     "platform": "windows",
+     "game_version": "0.2.0",
+     "update_waiting": false,
+     "mods": [
+      {
+       "id": "big_excavator",
+       "name": "Big Excavator",
+       "fingerprint": "be01",
+       "workshop_item": 3300001
+      },
+      {
+       "id": "road_kit",
+       "name": "Road Kit",
+       "fingerprint": "rk01",
+       "workshop_item": 3300002
+      }
+     ],
+     "playing": null
+    },
+    {
+     "device": "anna-pc",
+     "name": "Anna",
+     "is_me": false,
+     "manager": true,
+     "online": true,
+     "last_seen": "2026-12-13T10:19:00Z",
+     "platform": "windows",
+     "game_version": "0.2.0",
+     "update_waiting": true,
+     "mods": [
+      {
+       "id": "big_excavator",
+       "name": "Big Excavator",
+       "fingerprint": "be01",
+       "workshop_item": 3300001
+      },
+      {
+       "id": "road_kit",
+       "name": "Road Kit",
+       "fingerprint": "rk01",
+       "workshop_item": 3300002
+      }
+     ],
+     "playing": "w-road"
+    },
+    {
+     "device": "ben-pc",
+     "name": "Ben",
+     "is_me": false,
+     "manager": false,
+     "online": false,
+     "last_seen": "2026-12-12T21:40:00Z",
+     "platform": "windows",
+     "game_version": "0.2.0",
+     "update_waiting": false,
+     "mods": [
+      {
+       "id": "road_kit",
+       "name": "Road Kit",
+       "fingerprint": "rk99",
+       "workshop_item": 3300002
+      }
+     ],
+     "playing": null
+    },
+    {
+     "device": "chris-deck",
+     "name": "Chris",
+     "is_me": false,
+     "manager": false,
+     "online": false,
+     "last_seen": "2026-12-10T08:00:00Z",
+     "platform": "deck",
+     "game_version": "0.2.0",
+     "update_waiting": false,
+     "mods": [
+      {
+       "id": "big_excavator",
+       "name": "Big Excavator",
+       "fingerprint": "be01",
+       "workshop_item": 3300001
+      },
+      {
+       "id": "road_kit",
+       "name": "Road Kit",
+       "fingerprint": "rk01",
+       "workshop_item": 3300002
+      }
+     ],
+     "playing": null
+    },
+    {
+     "device": "dana-pc",
+     "name": "Dana",
+     "is_me": false,
+     "manager": false,
+     "online": true,
+     "last_seen": "2026-12-13T10:20:00Z",
+     "platform": "windows",
+     "game_version": "0.2.0",
+     "update_waiting": false,
+     "mods": [
+      {
+       "id": "big_excavator",
+       "name": "Big Excavator",
+       "fingerprint": "be01",
+       "workshop_item": 3300001
+      },
+      {
+       "id": "road_kit",
+       "name": "Road Kit",
+       "fingerprint": "rk01",
+       "workshop_item": 3300002
+      }
+     ],
+     "playing": null
+    },
+    {
+     "device": "emil-linux",
+     "name": "Emil",
+     "is_me": false,
+     "manager": false,
+     "online": false,
+     "last_seen": "2026-12-07T08:00:00Z",
+     "platform": "linux",
+     "game_version": "0.2.0",
+     "update_waiting": false,
+     "mods": [
+      {
+       "id": "big_excavator",
+       "name": "Big Excavator",
+       "fingerprint": "be01",
+       "workshop_item": 3300001
+      },
+      {
+       "id": "road_kit",
+       "name": "Road Kit",
+       "fingerprint": "rk01",
+       "workshop_item": 3300002
+      }
+     ],
+     "playing": null
+    }
+   ],
+   "differences": [
+    {
+     "kind": "update_waiting",
+     "device": "anna-pc",
+     "name": "Anna"
+    },
+    {
+     "kind": "missing_mod",
+     "device": "ben-pc",
+     "name": "Ben",
+     "mod_name": "Big Excavator",
+     "workshop_item": 3300001
+    },
+    {
+     "kind": "other_mod_version",
+     "device": "ben-pc",
+     "name": "Ben",
+     "mod_name": "Road Kit",
+     "workshop_item": 3300002
+    }
+   ],
+   "invite_link": "dirttown-sync://join/cf/sunday-diggers.example.workers.dev#k7Qp2vXe9LmR4tZa"
+  }
+ ],
+ "settings": {
+  "start_with_system": true,
+  "share_new_automatically": false,
+  "language": null
+ },
+ "notices": []
+}

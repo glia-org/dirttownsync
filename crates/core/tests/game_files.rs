@@ -51,7 +51,10 @@ fn real_log_excerpt() {
 /// Read only: never writes into the game folder.
 #[test]
 fn smoke_real_game_folder() {
-    let dir = PathBuf::from(r"C:\Users\<user>\AppData\Roaming\Dirt Town\<account>");
+    let Some(dir) = std::env::var_os("DTS_REAL_GAME_DIR").map(PathBuf::from) else {
+        eprintln!("DTS_REAL_GAME_DIR not set; skipped");
+        return;
+    };
     if !dir.join("saves").is_dir() {
         eprintln!("no real game folder here; skipped");
         return;

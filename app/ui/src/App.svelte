@@ -1,0 +1,47 @@
+<script lang="ts">
+  import { ui, wclass, back } from './lib/store.svelte';
+  import TitleBar from './components/TitleBar.svelte';
+  import Nav from './components/Nav.svelte';
+  import Home from './components/Home.svelte';
+  import Detail from './components/Detail.svelte';
+  import Crew from './components/Crew.svelte';
+  import Create from './components/Create.svelte';
+  import Settings from './components/Settings.svelte';
+  import Fork from './components/Fork.svelte';
+  import First from './components/First.svelte';
+  import Dialogs from './components/Dialogs.svelte';
+  import ToastView from './components/ToastView.svelte';
+  import { noCrew } from './lib/store.svelte';
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && (ui.dialog || ui.rename || ui.toast)) { e.preventDefault(); back(); }
+  }
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+{#if ui.app}
+  <div class="win app cx allin {ui.dark ? 'dark' : ''} {wclass()}" id="app" style="--fs:14px">
+    <TitleBar />
+    <div class="body">
+      <Nav />
+      <main class="content" id="content">
+        {#if ui.page === 'home'}
+          {#if noCrew()}<First />{:else}<Home />{/if}
+        {:else if ui.page === 'detail'}
+          <div class="page dpage"><Detail inSplit={false} /></div>
+        {:else if ui.page === 'crew'}
+          {#if noCrew()}<First crewTab />{:else}<Crew />{/if}
+        {:else if ui.page === 'create'}
+          <Create />
+        {:else if ui.page === 'settings'}
+          <Settings />
+        {:else if ui.page === 'fork'}
+          <Fork />
+        {/if}
+      </main>
+    </div>
+    <Dialogs />
+    <ToastView />
+  </div>
+{/if}

@@ -838,6 +838,8 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "dts-api",
+ "dts-core",
+ "dts-store-cloudflare",
  "serde",
  "serde_json",
  "tauri",

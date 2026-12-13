@@ -1,0 +1,28 @@
+[package]
+name = "dirttown-sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Dirt Town Sync: share Dirt Town worlds with a crew"
+build = "build.rs"
+
+[[bin]]
+name = "dirttown-sync"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+dts-api = { path = "../../crates/api" }
+dts-core = { path = "../../crates/core" }
+dts-store-cloudflare = { path = "../../crates/store-cloudflare" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-window-state = "2"

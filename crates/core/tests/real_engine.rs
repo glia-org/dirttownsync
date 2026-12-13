@@ -1,5 +1,5 @@
 //! The engine on the owner's real game folder, read only (no crew, no restore: nothing is
-//! written there). Skipped on PCs without that folder.
+//! written there). Runs only when DTS_REAL_GAME_DIR names a game account folder.
 
 use dts_api::{AppState, Backend, EventSink, Language, Notice, Progress};
 use dts_core::{builtin_connectors, Engine, EngineConfig, Secrets, Timings};
@@ -15,7 +15,11 @@ impl EventSink for Quiet {
 
 #[tokio::test]
 async fn lists_real_worlds_read_only() {
-    let game = PathBuf::from(r"C:\Users\<user>\AppData\Roaming\Dirt Town\<account>");
+    let Some(game) = std::env::var_os("DTS_REAL_GAME_DIR").map(PathBuf::from) else {
+        eprintln!("DTS_REAL_GAME_DIR not set; skipped");
+        return;
+    };
+    let account = game.file_name().unwrap().to_string_lossy().to_string();
     if !game.join("saves").is_dir() {
         eprintln!("no real game folder here; skipped");
         return;
@@ -45,10 +49,10 @@ async fn lists_real_worlds_read_only() {
     e.step().await;
     let s = e.get_state().await;
     assert!(s.game.found);
-    assert_eq!(s.game.account_id.as_deref(), Some("<account>"));
+    assert_eq!(s.game.account_id.as_deref(), Some(account.as_str()));
     assert_eq!(s.game.language, Some(Language::De));
     assert!(s.game.steam_build.is_some());
-    assert_ne!(s.me, "<account>", "Steam name read from loginusers.vdf");
+    assert_ne!(s.me, account, "Steam name read from loginusers.vdf");
     let slots: Vec<&String> = before.iter().map(|(n, _, _)| n).filter(|n| n.ends_with(".save")).collect();
     assert_eq!(s.worlds.len(), slots.len());
     for w in &s.worlds {

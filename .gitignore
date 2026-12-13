@@ -6,3 +6,4 @@ app/src-tauri/gen/
 *.log
 /backups/
 results/**/shots*/
+/app/shots/
