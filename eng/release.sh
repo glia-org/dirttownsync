@@ -11,13 +11,15 @@
 # latest.json next to the installer instead of into updates/.
 #
 # Environment (all optional):
-#   DTS_KEY_FILE       Windows path of the private key        (default C:\Users\Paul\.tauri\dirttown-sync.key)
+#   DTS_KEY_FILE       Windows path of the private key        (default %USERPROFILE%\.tauri\dirttown-sync.key)
 #   DTS_TARGET         Windows path of the cargo target folder (default <repo>\target-release)
 #   DTS_VERIFY_PUBKEY  public key content to check the signature against (dry run only)
 set -euo pipefail
 
 REPO_SLUG="glia-org/dirttownsync"
-CARGO="/mnt/c/Users/Paul/.cargo/bin/cargo.exe"
+WIN_HOME_WIN="$(cmd.exe /c "echo %USERPROFILE%" 2>/dev/null | tr -d '\r')"
+WIN_HOME="$(wslpath -u "$WIN_HOME_WIN")"
+CARGO="$WIN_HOME/.cargo/bin/cargo.exe"
 
 die() { echo "release.sh: $*" >&2; exit 1; }
 
@@ -41,7 +43,7 @@ cd "$ROOT"
 case "$ROOT" in /mnt/c/*) ;; *) die "run this from the checkout on the Windows drive (/mnt/c/...)" ;; esac
 WROOT="$(wslpath -w "$ROOT")"
 
-KEY_WIN="${DTS_KEY_FILE:-C:\\Users\\Paul\\.tauri\\dirttown-sync.key}"
+KEY_WIN="${DTS_KEY_FILE:-$WIN_HOME_WIN\\.tauri\\dirttown-sync.key}"
 KEY_WSL="$(wslpath -u "$KEY_WIN")"
 TARGET_WIN="${DTS_TARGET:-$WROOT\\target-release}"
 TARGET_WSL="$(wslpath -u "$TARGET_WIN")"

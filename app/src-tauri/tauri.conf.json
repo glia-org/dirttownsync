@@ -37,7 +37,7 @@
   "plugins": {
     "deep-link": { "desktop": { "schemes": ["dirttown-sync"] } },
     "updater": {
-      "pubkey": "PLACEHOLDER: put the content of C:\\Users\\Paul\\.tauri\\dirttown-sync.key.pub here (eng/release.sh refuses to build while this stands)",
+      "pubkey": "PLACEHOLDER: put the content of %USERPROFILE%\\.tauri\\dirttown-sync.key.pub here (eng/release.sh refuses to build while this stands)",
       "endpoints": ["https://raw.githubusercontent.com/glia-org/dirttownsync/main/updates/latest.json"],
       "requireSignedVersion": true,
       "windows": { "installMode": "passive" }

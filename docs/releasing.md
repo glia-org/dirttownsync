@@ -17,7 +17,7 @@ The installer is signed with a key pair made once with the Tauri CLI. The app ca
 
 | File | What | Where |
 |---|---|---|
-| `dirttown-sync.key` | private key, no password | `C:\Users\Paul\.tauri\dirttown-sync.key` (WSL: `/mnt/c/Users/Paul/.tauri/`) |
+| `dirttown-sync.key` | private key, no password | `%USERPROFILE%\.tauri\dirttown-sync.key` (in WSL: the same file under `/mnt/c/Users/<your Windows user>/`) |
 | `dirttown-sync.key.pub` | public key | next to it; its content is `pubkey` in `tauri.conf.json` |
 
 - **Back the private key up in the password manager** (a secure note holding the file's content). It lives on one PC only.

@@ -14,9 +14,10 @@ site=$(dirname "$here")
 dist="$site/../app/ui/dist"
 brand="$site/../brand"
 EDGE="/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
-profile='C:\Users\Paul\AppData\Local\Temp\dt-site-edge2'
-tmp=/mnt/c/Users/Paul/AppData/Local/Temp/dtsite
-wtmp='C:/Users/Paul/AppData/Local/Temp/dtsite'
+wintemp="$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')"
+profile="$wintemp\\dt-site-edge2"
+tmp="$(wslpath -u "$wintemp")/dtsite"
+wtmp="$(printf '%s' "$wintemp" | tr '\\\\' '/')/dtsite"
 img="$site/assets/img"
 
 [ -f "$dist/index.html" ] || { echo "app/ui/dist not built: $dist" >&2; exit 1; }
