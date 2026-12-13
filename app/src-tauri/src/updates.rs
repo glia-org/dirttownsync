@@ -22,6 +22,8 @@ pub const EVENT_UPDATE: &str = "update";
 
 /// How often the app asks for a newer version.
 pub const CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
+/// Opening the window checks again when the last check is older than this.
+const CHECK_ON_SHOW_AFTER: Duration = Duration::from_secs(3600);
 /// The first check waits a little so the start itself stays fast.
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(20);
 /// How often the loop looks at what is due.
@@ -46,6 +48,11 @@ pub enum UpdateMode {
 /// Whether the loop should ask the feed now. `since_last` is the time since the last check, `None` if there was none yet.
 pub fn check_due(mode: UpdateMode, since_last: Option<Duration>) -> bool {
     mode != UpdateMode::Off && since_last.is_none_or(|d| d >= CHECK_EVERY)
+}
+
+/// Whether showing the window should ask the feed now: the last check is more than an hour old.
+pub fn check_due_on_show(mode: UpdateMode, since_last: Option<Duration>) -> bool {
+    mode != UpdateMode::Off && since_last.is_none_or(|d| d > CHECK_ON_SHOW_AFTER)
 }
 
 /// Whether a downloaded version is installed by itself when the app starts.
@@ -187,6 +194,7 @@ impl UpdateCtl {
     }
 
     fn emit(&self) {
+        crate::shell::set_update_ready(&self.app, self.status().ready);
         let _ = self.app.emit(EVENT_UPDATE, self.status());
     }
 
@@ -259,6 +267,21 @@ impl UpdateCtl {
         }
     }
 
+    /// The main window was shown: checks when the last check is more than an hour old.
+    pub fn check_on_window_shown(self: &Arc<Self>) {
+        if !enabled() {
+            return;
+        }
+        let due = {
+            let g = self.inner.lock().unwrap();
+            check_due_on_show(g.mode, g.last_check.map(|t| t.elapsed()))
+        };
+        if due {
+            let ctl = self.clone();
+            tauri::async_runtime::spawn(async move { ctl.check(false).await });
+        }
+    }
+
     /// Asks the feed and, when there is a newer version, downloads it. `manual` records the result for the window.
     pub async fn check(&self, manual: bool) {
         {
@@ -313,7 +336,9 @@ impl UpdateCtl {
             discard_pending(&self.dir);
             e.to_string()
         })?;
+        let version = update.version.clone();
         self.inner.lock().unwrap().pending = Some(update);
+        crate::shell::notify_update_ready(&self.app, &version);
         Ok(true)
     }
 }
@@ -389,6 +414,17 @@ mod tests {
             assert!(check_due(mode, Some(6 * H)));
             assert!(check_due(mode, Some(30 * H)));
         }
+    }
+
+    #[test]
+    fn window_shown_checks_after_an_hour() {
+        for mode in [UpdateMode::Automatic, UpdateMode::TellMe] {
+            assert!(check_due_on_show(mode, None));
+            assert!(!check_due_on_show(mode, Some(H)));
+            assert!(check_due_on_show(mode, Some(H + Duration::from_secs(1))));
+        }
+        assert!(!check_due_on_show(UpdateMode::Off, None));
+        assert!(!check_due_on_show(UpdateMode::Off, Some(100 * H)));
     }
 
     #[test]

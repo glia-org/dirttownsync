@@ -17,6 +17,7 @@
       "identifier": "opener:allow-open-url",
       "allow": [{ "url": "https://*" }, { "url": "steam://*" }]
     },
-    "deep-link:default"
+    "deep-link:default",
+    "notification:default"
   ]
 }

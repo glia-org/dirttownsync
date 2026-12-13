@@ -1,12 +1,14 @@
 //! Window, tray, single instance, events. No game or crew logic lives here.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dts_api::{AppState, Backend, EventSink, Language, Notice, Progress, WorldState, EVENT_NOTICE, EVENT_PROGRESS, EVENT_STATE};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder, Wry};
+use tauri_plugin_notification::NotificationExt;
 
 use crate::commands::{self, BackendState};
 
@@ -14,16 +16,94 @@ use crate::commands::{self, BackendState};
 struct TauriSink {
     app: AppHandle,
     tray_texts: Mutex<Option<(MenuItem<Wry>, MenuItem<Wry>, MenuItem<Wry>)>>,
+    /// The tray's "restart and update" entry and tooltip, and the language they are written in.
+    update_tray: Mutex<Option<UpdateTray>>,
+    de: AtomicBool,
+}
+
+struct UpdateTray {
+    tray: TrayIcon<Wry>,
+    menu: Menu<Wry>,
+    item: MenuItem<Wry>,
+    sep: PredefinedMenuItem<Wry>,
+    /// The version that is ready; the entry is in the menu exactly while this is set.
+    ready: Option<String>,
+    in_menu: bool,
+}
+
+impl TauriSink {
+    /// Brings the tray's update entry and tooltip in line with `ready` and the language.
+    fn apply_update_tray(&self) {
+        let de = self.de.load(Ordering::Relaxed);
+        let mut g = self.update_tray.lock().unwrap();
+        let Some(t) = g.as_mut() else { return };
+        match t.ready.clone() {
+            Some(v) => {
+                let _ = t.item.set_text(update_menu_text(&v, de));
+                let _ = t.tray.set_tooltip(Some(update_tooltip(&v, de)));
+                if !t.in_menu {
+                    t.in_menu = t.menu.insert_items(&[&t.item, &t.sep], 0).is_ok();
+                }
+            }
+            None => {
+                let _ = t.tray.set_tooltip(Some("Dirt Town Sync"));
+                if t.in_menu {
+                    let _ = t.menu.remove(&t.item);
+                    let _ = t.menu.remove(&t.sep);
+                    t.in_menu = false;
+                }
+            }
+        }
+    }
+}
+
+fn update_menu_text(v: &str, de: bool) -> String {
+    if de { format!("Neu starten und auf {v} aktualisieren") } else { format!("Restart and update to {v}") }
+}
+fn update_tooltip(v: &str, de: bool) -> String {
+    if de { format!("Dirt Town Sync – Update {v} bereit") } else { format!("Dirt Town Sync – update {v} ready") }
+}
+fn update_notice_texts(v: &str, de: bool) -> (String, String) {
+    if de {
+        (format!("Dirt Town Sync {v} ist bereit"), "Es wird beim nächsten Start installiert. Klick, um jetzt neu zu starten.".into())
+    } else {
+        (format!("Dirt Town Sync {v} is ready"), "It installs the next time the app starts. Click to restart now.".into())
+    }
+}
+
+/// Tells the tray which version is ready (`None`: none).
+pub fn set_update_ready(app: &AppHandle, ready: Option<String>) {
+    let Some(sink) = app.try_state::<Arc<TauriSink>>() else { return };
+    if let Some(t) = sink.update_tray.lock().unwrap().as_mut() {
+        t.ready = ready;
+    }
+    sink.apply_update_tray();
+}
+
+/// Shows the Windows notification that a version is ready. The desktop plugin has no click action, so the
+/// notification only informs; the tray entry and the window's bar do the restart.
+pub fn notify_update_ready(app: &AppHandle, version: &str) {
+    let de = app.try_state::<Arc<TauriSink>>().is_some_and(|s| s.de.load(Ordering::Relaxed));
+    let (title, body) = update_notice_texts(version, de);
+    if let Err(e) = app.notification().builder().title(title).body(body).show() {
+        eprintln!("update notification failed: {e}");
+    }
 }
 
 impl EventSink for TauriSink {
     fn state(&self, state: &AppState) {
         let _ = self.app.emit(EVENT_STATE, state);
-        if let Some((status, open, quit)) = self.tray_texts.lock().unwrap().as_ref() {
+        let guard = self.tray_texts.lock().unwrap();
+        if let Some((status, open, quit)) = guard.as_ref() {
             let de = state.settings.language.unwrap_or(state.language) == Language::De;
+            let changed = self.de.swap(de, Ordering::Relaxed) != de;
             let _ = status.set_text(status_line(state, de));
             let _ = open.set_text(if de { "Dirt Town Sync öffnen" } else { "Open Dirt Town Sync" });
             let _ = quit.set_text(if de { "Beenden (Teilen stoppt)" } else { "Quit (stops sharing)" });
+            if changed {
+                drop(guard);
+                self.apply_update_tray();
+            }
         }
     }
     fn notice(&self, notice: &Notice) {
@@ -71,6 +151,9 @@ fn status_line(s: &AppState, de: bool) -> String {
 }
 
 fn show_main(app: &AppHandle) {
+    if let Some(ctl) = app.try_state::<Arc<crate::updates::UpdateCtl>>() {
+        ctl.check_on_window_shown();
+    }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -124,9 +207,11 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let handle = app.handle().clone();
-            let sink = Arc::new(TauriSink { app: handle.clone(), tray_texts: Mutex::new(None) });
+            let sink = Arc::new(TauriSink { app: handle.clone(), tray_texts: Mutex::new(None), update_tray: Mutex::new(None), de: AtomicBool::new(false) });
+            app.manage(sink.clone());
 
             // Backend: the mock with DTS_MOCK=1, else whatever `make_backend` returns.
             let backend: Arc<dyn Backend> = if std::env::var("DTS_MOCK").map(|v| v == "1").unwrap_or(false) {
@@ -143,6 +228,7 @@ pub fn run() {
             app.manage(update_ctl.clone());
             if crate::updates::enabled() {
                 update_ctl.restore_pending();
+                
                 update_ctl.install_on_start(&initial);
                 crate::updates::spawn(update_ctl, backend);
             }
@@ -154,15 +240,30 @@ pub fn run() {
             let quit = MenuItem::with_id(app, "quit", if de { "Beenden (Teilen stoppt)" } else { "Quit (stops sharing)" }, true, None::<&str>)?;
             let sep1 = PredefinedMenuItem::separator(app)?;
             let sep2 = PredefinedMenuItem::separator(app)?;
+            let update_item = MenuItem::with_id(app, "update", "", true, None::<&str>)?;
+            let update_sep = PredefinedMenuItem::separator(app)?;
+            sink.de.store(de, Ordering::Relaxed);
             let menu = Menu::with_items(app, &[&status, &sep1, &open, &sep2, &quit])?;
             *sink.tray_texts.lock().unwrap() = Some((status, open, quit));
-            TrayIconBuilder::with_id("main")
+            let tray = TrayIconBuilder::with_id("main")
                 .icon(tauri::include_image!("icons/tray.png"))
                 .tooltip("Dirt Town Sync")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "open" => show_main(app),
+                    "update" => {
+                        let app = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let (Some(ctl), Some(b)) =
+                                (app.try_state::<Arc<crate::updates::UpdateCtl>>(), app.try_state::<BackendState>())
+                            else {
+                                return;
+                            };
+                            let state = b.0.get_state().await;
+                            ctl.request_restart(&state);
+                        });
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })
@@ -172,6 +273,19 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+            *sink.update_tray.lock().unwrap() = Some(UpdateTray {
+                tray,
+                menu: menu.clone(),
+                item: update_item,
+                sep: update_sep,
+                ready: None,
+                in_menu: false,
+            });
+            set_update_ready(&handle, app.state::<Arc<crate::updates::UpdateCtl>>().status().ready);
+            if std::env::var("DTS_TEST_UPDATE_NOTICE").map(|v| v == "1").unwrap_or(false) {
+                set_update_ready(&handle, Some("9.9.9".into()));
+                notify_update_ready(&handle, "9.9.9");
+            }
 
             // Deep link dirttown-sync://...: show the window; the UI opens the join dialog.
             {
