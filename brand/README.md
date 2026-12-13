@@ -1,8 +1,8 @@
 # Dirt Town Sync brand
 
-The app icon is a hill on an asphalt tile, its right flank cut into two benches the way a digger leaves it, with a far
-hill behind. All files here are original work for this project, MIT like the rest of the repository, and contain
-nothing from Dirt Town's own art, logo or fonts.
+The app icon is a cloud on an asphalt tile, the classic cloud-storage shape, with its last bump dug away in two clean
+benches the way an excavator leaves them: cloud storage and digging in one mark. All files here are original work for
+this project, MIT like the rest of the repository, and contain nothing from Dirt Town's own art, logo or fonts.
 
 ## Files
 
@@ -26,9 +26,9 @@ shows exactly the small master; the one tray icon has to work on light and dark 
 
 | Name | Hex | Where |
 |---|---|---|
-| Machine yellow | `#f5b800` | the hill |
-| Lit edge | `#ffd23f` | ground line and bench treads (40 px and up) |
-| Far hill | `#8f6a10` | the hill behind |
+| Machine yellow | `#f5b800` | the cloud |
+| Lit edge | `#ffd23f` | top edge and bench treads (40 px and up) |
+| Soil layers | `#9a5f00` at 28 % | lines in the cut (128 px and up) |
 | Asphalt | `#26241d` | tile in the small master; `#3b372c` to `#16150f` gradient in the large one |
 | Ink | `#17160f` | wordmark on light backgrounds |
 | Cream | `#f4efe2` | wordmark on dark backgrounds |
@@ -51,6 +51,8 @@ Duotone for the site flag.
 
 ## Remaking the files
 
-The generators live in `results/design/src/`: `marks.py` draws the three icon directions on a 64-unit grid,
+The generators live in `results/design/src/`: `marks.py` draws the cloud variants and the earlier directions on a
+64-unit grid (the chosen one is `cloud-step`),
 `render.sh` rasterises them with headless Edge at exact sizes, `wm.cjs` outlines the wordmark with opentype.js,
-`board.py` builds `results/design/logo-board.html` and `brand.py` writes this folder and the app's icon files.
+`board.py` builds `results/design/logo-board.html` and `brand.py cloud-step …` writes this folder and the app's icon
+files.
