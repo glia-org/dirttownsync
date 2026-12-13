@@ -64,6 +64,10 @@ pub fn steam_dir() -> Option<PathBuf> {
     if let Ok(d) = std::env::var("DTS_STEAM_DIR") {
         return Some(PathBuf::from(d));
     }
+    #[cfg(windows)]
+    if let Some(p) = steam_dir_from_registry() {
+        return Some(p);
+    }
     let candidates: Vec<PathBuf> = if cfg!(windows) {
         let pf = std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".into());
         vec![PathBuf::from(pf).join("Steam")]
@@ -76,6 +80,31 @@ pub fn steam_dir() -> Option<PathBuf> {
         ]
     };
     candidates.into_iter().find(|p| p.join("steamapps").is_dir())
+}
+
+/// Where Steam says it is installed (it may be on any drive): `SteamPath` for this user, else the
+/// machine-wide `InstallPath`.
+#[cfg(windows)]
+fn steam_dir_from_registry() -> Option<PathBuf> {
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    use winreg::RegKey;
+    let usable = |p: String| {
+        let p = PathBuf::from(p.replace('/', "\\"));
+        p.join("steamapps").is_dir().then_some(p)
+    };
+    if let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Valve\Steam") {
+        if let Some(p) = k.get_value::<String, _>("SteamPath").ok().and_then(usable) {
+            return Some(p);
+        }
+    }
+    for sub in [r"SOFTWARE\WOW6432Node\Valve\Steam", r"SOFTWARE\Valve\Steam"] {
+        if let Ok(k) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(sub) {
+            if let Some(p) = k.get_value::<String, _>("InstallPath").ok().and_then(usable) {
+                return Some(p);
+            }
+        }
+    }
+    None
 }
 
 /// Every library listed in `libraryfolders.vdf`, Steam's own folder first.
