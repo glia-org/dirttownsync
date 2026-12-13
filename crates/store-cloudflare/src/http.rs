@@ -63,6 +63,7 @@ pub struct ReqwestHttp {
 impl ReqwestHttp {
     pub fn new() -> Self {
         let client = reqwest::Client::builder()
+            .dns_resolver(std::sync::Arc::new(DohFirst::new()))
             .connect_timeout(Duration::from_secs(15))
             // a 20 MB save on a slow upload line
             .timeout(Duration::from_secs(600))
@@ -160,5 +161,63 @@ pub mod fake {
 
     pub fn ok(status: u16, body: serde_json::Value) -> Result<HttpResponse, String> {
         Ok(HttpResponse { status, body: serde_json::to_vec(&body).unwrap() })
+    }
+}
+
+/// Resolves `*.workers.dev` names with Cloudflare's DNS over HTTPS first, then the system.
+///
+/// A crew's address exists only seconds before the app first asks for it. A home router that
+/// asked too early caches "no such name" for many minutes (seen with a FRITZ!Box), so the new
+/// crew looked dead although it answered. Asking Cloudflare's resolver directly avoids that;
+/// every other name, and any failure, goes to the system resolver as usual.
+struct DohFirst {
+    doh: reqwest::Client,
+}
+
+impl DohFirst {
+    fn new() -> Self {
+        let doh = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(8))
+            .build()
+            .expect("doh client");
+        Self { doh }
+    }
+}
+
+async fn doh_lookup(doh: &reqwest::Client, name: &str) -> Option<Vec<std::net::SocketAddr>> {
+    let mut out = Vec::new();
+    for kind in ["A", "AAAA"] {
+        let url = format!("https://1.1.1.1/dns-query?name={name}&type={kind}");
+        let Ok(res) = doh.get(&url).header("accept", "application/dns-json").send().await else { continue };
+        let Ok(body) = res.bytes().await else { continue };
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&body) else { continue };
+        for a in v["Answer"].as_array().into_iter().flatten() {
+            if let Some(ip) = a["data"].as_str().and_then(|d| d.parse::<std::net::IpAddr>().ok()) {
+                out.push(std::net::SocketAddr::new(ip, 0));
+            }
+        }
+        if !out.is_empty() {
+            break;
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+impl reqwest::dns::Resolve for DohFirst {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let doh = self.doh.clone();
+        let name = name.as_str().to_string();
+        Box::pin(async move {
+            if name.ends_with(".workers.dev") {
+                if let Some(addrs) = doh_lookup(&doh, &name).await {
+                    let it: reqwest::dns::Addrs = Box::new(addrs.into_iter());
+                    return Ok(it);
+                }
+            }
+            let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+            let it: reqwest::dns::Addrs = Box::new(addrs.into_iter());
+            Ok(it)
+        })
     }
 }
