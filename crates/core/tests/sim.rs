@@ -399,11 +399,11 @@ async fn new_games_are_shared_automatically_when_set() {
     a.e.step().await;
     let new = a.state().await.worlds.into_iter().find(|w| w.site == "valley").unwrap();
     assert!(new.shared, "{:?}", new.state);
-    // B has never been on Valley: the world is listed but can't be placed yet (spec §6.3).
+    // B has never been on Valley: the game's own sites ship with every install, so it is placed.
     b.sync().await;
     let bw = b.world(&new.world).await;
-    assert!(matches!(bw.state, WorldState::CantPlace { needs_update: false, .. }), "{:?}", bw.state);
-    assert_eq!(b.read("valley.save"), None);
+    assert!(matches!(bw.state, WorldState::UpToDate), "{:?}", bw.state);
+    assert_eq!(b.read("valley.save").as_deref(), Some(&valley[..]));
 }
 
 #[tokio::test(flavor = "multi_thread")]

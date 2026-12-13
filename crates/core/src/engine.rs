@@ -1265,11 +1265,10 @@ impl Engine {
         if older {
             return Err(true);
         }
-        let site_known = g.slots.keys().chain(g.backups.values().map(|b| &b.slot)).any(|f| parse_slot(f).is_some_and(|s| s.site == site))
-            || g.worlds.iter().any(|w| w.site == site && w.slot.is_some());
-        if !site_known {
-            return Err(false);
-        }
+        // The game's own sites ship with every install, so a PC that has never played a site can
+        // still receive its worlds. Editor and Workshop sites may be missing on the receiving PC;
+        // checking for them is an open point (amendments), so v0.1 places every world.
+        let _ = site;
         Ok(())
     }
 

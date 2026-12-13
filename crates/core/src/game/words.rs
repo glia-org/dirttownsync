@@ -70,7 +70,8 @@ pub fn day_month(lang: Language, t: DateTime<Utc>) -> String {
 /// Suggested name (spec §6.8, texts `common.started_d`): with no crew yet "<Site> · started <d>",
 /// else "<Site> · <d>".
 pub fn suggested_name(lang: Language, site_title: &str, first_save: DateTime<Utc>, has_crew: bool) -> String {
-    let d = day_month(lang, first_save);
+    // Day and time of day: several saves of one site are often started on the same day.
+    let d = format!("{}, {}", day_month(lang, first_save), first_save.with_timezone(&chrono::Local).format("%H:%M"));
     match (has_crew, lang) {
         (true, _) => format!("{site_title} · {d}"),
         (false, Language::En) => format!("{site_title} · started {d}"),

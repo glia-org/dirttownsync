@@ -107,6 +107,13 @@ pub fn run() {
         },
         None => None,
     };
+    // A second instance needs its own WebView2 data folder too: WebView2 refuses to share one
+    // between processes started with different options.
+    if let Some(dir) = &custom_dir {
+        if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
+            std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", dir.join("webview"));
+        }
+    }
 
     let mut builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
     if custom_dir.is_none() {

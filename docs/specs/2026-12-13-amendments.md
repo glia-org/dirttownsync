@@ -46,3 +46,5 @@ A second instance on one PC (for testing) runs with the environment variable `DT
 - **Several Cloudflare accounts:** setup uses the first account the token can see.
 - **Token permissions:** Account · Workers Scripts · Edit and Account · Account Settings · Read; pre-filled token page in `worker/README.md`.
 - **Setup error codes** come back as `ActionError::Other("cloudflare_bad_token" | "cloudflare_missing_permission:<name>" | "cloudflare_not_answering" | "cloudflare_api:<detail>")` or `Store(Network)`; the window turns them into text.
+- **Placing on a PC that never played the site:** allowed. The game's own sites ship with every install. Open point: a world on an editor or Workshop site should only be placed where that site exists (record the site's origin in `world.json`).
+- **Test instances:** a copy started with `DTS_DATA_DIR` also gets its own WebView2 data folder (`<data>\webview`).
