@@ -159,6 +159,15 @@ fn show_main(app: &AppHandle) {
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
+    set_window_visible(app, true);
+}
+
+/// Tells the engine whether the window is on screen: it checks the crew more often then.
+fn set_window_visible(app: &AppHandle, visible: bool) {
+    if let Some(b) = app.try_state::<BackendState>() {
+        let backend = b.0.clone();
+        tauri::async_runtime::spawn(async move { backend.set_window_visible(visible).await });
+    }
 }
 
 /// The data folder: `DTS_DATA_DIR` when set (two test instances), else the app's own.
@@ -306,6 +315,8 @@ pub fn run() {
             for config in app.config().app.windows.iter() {
                 WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
             }
+            let visible = app.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
+            set_window_visible(app.handle(), visible);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -313,6 +324,10 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
+                set_window_visible(window.app_handle(), false);
+            }
+            if let tauri::WindowEvent::Focused(true) = event {
+                set_window_visible(window.app_handle(), true);
             }
         })
         .invoke_handler(tauri::generate_handler![

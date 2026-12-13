@@ -29,6 +29,7 @@ struct Dev {
     saves: PathBuf,
     backups: PathBuf,
     log: PathBuf,
+    steam: PathBuf,
     sink: Arc<Rec>,
 }
 
@@ -39,6 +40,7 @@ fn timings() -> Timings {
     Timings {
         watch: Duration::from_millis(50),
         poll: Duration::from_secs(3600),
+        poll_active: Duration::from_secs(3600),
         renew: Duration::ZERO,
         stale: Duration::from_millis(1000),
         lapse: Duration::from_secs(8),
@@ -50,6 +52,10 @@ fn timings() -> Timings {
 }
 
 async fn dev(name: &str, account: &str) -> Dev {
+    dev_with(name, account, timings()).await
+}
+
+async fn dev_with(name: &str, account: &str, timings: Timings) -> Dev {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("Dirt Town");
     let acc = root.join(account);
@@ -76,8 +82,8 @@ async fn dev(name: &str, account: &str) -> Dev {
         data_dir: data,
         game_dir: Some(acc.clone()),
         log_file: None,
-        steam_dir: Some(steam),
-        timings: timings(),
+        steam_dir: Some(steam.clone()),
+        timings,
         app_version: "test".into(),
         platform: "windows".into(),
         game_running: Some(Arc::new(move || r.load(Ordering::SeqCst))),
@@ -85,10 +91,14 @@ async fn dev(name: &str, account: &str) -> Dev {
     };
     let sink = Arc::new(Rec::default());
     let e = Engine::new(cfg, builtin_connectors(), sink.clone()).await.unwrap();
-    Dev { saves: acc.join("saves"), backups: acc.join("backup"), log, _dir: dir, e, running, sink }
+    Dev { saves: acc.join("saves"), backups: acc.join("backup"), log, steam, _dir: dir, e, running, sink }
 }
 
 impl Dev {
+    fn manifest(&self, build: u64, target: u64) {
+        let text = format!("\"AppState\"\n{{\n\t\"buildid\"\t\t\"{build}\"\n\t\"TargetBuildID\"\t\t\"{target}\"\n}}\n");
+        std::fs::write(self.steam.join("steamapps/appmanifest_5275590.acf"), text).unwrap();
+    }
     fn save(&self, file: &str, tick: u32, body: &str) -> Vec<u8> {
         let b = make_save(FLOWER, STAMP, tick, body.as_bytes());
         std::fs::write(self.saves.join(file), &b).unwrap();
@@ -689,4 +699,131 @@ async fn stop_sharing_a_present_world_then_a_newer_version_places_nothing() {
     assert!(b.read("flower_hill.3.save").is_none());
     assert!(b.read("flower_hill.2.save").unwrap().ends_with(b"anna-1"));
     assert!(!b.world(&w).await.shared);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_who_joins_while_the_app_runs_shows_at_the_next_poll() {
+    let store = tempfile::tempdir().unwrap();
+    let a = dev("Anna", "1001").await;
+    let b = dev("Ben", "1002").await;
+    let link = a.e.create_crew_folder("Sunday Diggers", &store.path().to_string_lossy()).await.unwrap();
+    a.sync().await;
+    assert_eq!(a.state().await.crews[0].members.len(), 1);
+    b.e.join_crew(&link).await.unwrap();
+    a.e.catch_up().await;
+    let members = a.state().await.crews[0].members.clone();
+    assert_eq!(members.len(), 2, "{members:?}");
+    // A changed member file shows at the next poll too.
+    b.log("Dirt Town 0.3.0 (aaaaaaaaaaaa), data x");
+    b.e.step().await;
+    b.e.catch_up().await;
+    a.e.catch_up().await;
+    let m = a.state().await.crews[0].members.iter().find(|m| m.name == "Ben").cloned().unwrap();
+    assert_eq!(m.game_version.as_deref(), Some("0.3.0"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_steam_update_during_the_session_reaches_the_state_and_the_crew() {
+    let (_store, a, b, _crew, _w) = crew_of_two().await;
+    a.sync().await;
+    b.sync().await;
+    let anna = |s: &AppState| s.crews[0].members.iter().find(|m| m.name == "Anna").cloned().unwrap();
+    assert!(!a.state().await.game.update_waiting);
+    // Steam starts an update: the build in the manifest is behind the target.
+    a.manifest(27290801, 27300000);
+    a.e.step().await;
+    let g = a.state().await.game;
+    assert!(g.update_waiting);
+    assert_eq!(g.steam_build, Some(27290801));
+    assert!(anna(&a.state().await).update_waiting, "own member entry follows at once");
+    b.e.catch_up().await;
+    let s = b.state().await;
+    assert!(anna(&s).update_waiting, "member file rewritten promptly");
+    assert!(s.crews[0].differences.iter().any(|d| matches!(d, dts_api::Difference::UpdateWaiting { name, .. } if name == "Anna")), "{:?}", s.crews[0].differences);
+    // The update lands.
+    a.manifest(27300000, 27300000);
+    a.e.step().await;
+    let g = a.state().await.game;
+    assert!(!g.update_waiting);
+    assert_eq!(g.steam_build, Some(27300000));
+    b.e.catch_up().await;
+    let s = b.state().await;
+    assert!(!anna(&s).update_waiting);
+    assert!(!s.crews[0].differences.iter().any(|d| matches!(d, dts_api::Difference::UpdateWaiting { .. })), "{:?}", s.crews[0].differences);
+}
+
+/// A runs with its poller; B joins afterwards. Returns whether A lists B within `wait`.
+async fn sees_new_member(a: &Dev, b: &Dev, link: &str, wait: Duration) -> bool {
+    b.e.join_crew(link).await.unwrap();
+    let end = std::time::Instant::now() + wait;
+    while std::time::Instant::now() < end {
+        if a.state().await.crews[0].members.len() == 2 {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    false
+}
+
+async fn polling_pair(slow: u64, active: u64) -> (tempfile::TempDir, Dev, Dev, String) {
+    let store = tempfile::tempdir().unwrap();
+    let t = Timings { poll: Duration::from_secs(slow), poll_active: Duration::from_millis(active), ..timings() };
+    let a = dev_with("Anna", "1001", t).await;
+    let b = dev("Ben", "1002").await;
+    let link = a.e.create_crew_folder("Sunday Diggers", &store.path().to_string_lossy()).await.unwrap();
+    (store, a, b, link)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn polling_is_slow_while_hidden_and_idle_and_fast_when_the_window_shows() {
+    let (_s, a, b, link) = polling_pair(3600, 100).await;
+    a.e.start();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!sees_new_member(&a, &b, &link, Duration::from_millis(700)).await, "hidden and idle: slow pace");
+    // The window shows: an immediate poll, then the fast pace.
+    a.e.set_window_visible(true).await;
+    let end = std::time::Instant::now() + Duration::from_secs(3);
+    while a.state().await.crews[0].members.len() < 2 && std::time::Instant::now() < end {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    assert_eq!(a.state().await.crews[0].members.len(), 2);
+    a.e.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn polling_is_fast_while_the_window_is_visible() {
+    let (_s, a, b, link) = polling_pair(3600, 100).await;
+    a.e.set_window_visible(true).await;
+    a.e.start();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(sees_new_member(&a, &b, &link, Duration::from_secs(3)).await);
+    a.e.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn polling_is_fast_while_the_game_runs() {
+    let (_s, a, b, link) = polling_pair(3600, 100).await;
+    a.running.store(true, Ordering::SeqCst);
+    a.e.start();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(sees_new_member(&a, &b, &link, Duration::from_secs(3)).await);
+    a.e.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_start_polls_at_once() {
+    // Both paces slow: only the game start can bring the poll forward.
+    let (_s, a, b, link) = polling_pair(3600, 3_600_000).await;
+    a.e.start();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    b.e.join_crew(&link).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(a.state().await.crews[0].members.len(), 1);
+    a.running.store(true, Ordering::SeqCst);
+    let end = std::time::Instant::now() + Duration::from_secs(3);
+    while a.state().await.crews[0].members.len() < 2 && std::time::Instant::now() < end {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    assert_eq!(a.state().await.crews[0].members.len(), 2);
+    a.e.stop();
 }

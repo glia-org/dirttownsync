@@ -85,6 +85,12 @@ impl Http for ReqwestHttp {
     async fn send(&self, req: HttpRequest) -> Result<HttpResponse, String> {
         let method = reqwest::Method::from_bytes(req.method.as_bytes()).map_err(|e| e.to_string())?;
         let mut b = self.client.request(method, &req.url);
+        // Small calls (listing, the time, member and version files) get a short limit, so one
+        // stalled request can't hold up the crew checks for minutes; saves keep the long one.
+        let carries_save = req.body.len() > 256 * 1024 || req.url.contains("blobs%2F") || req.url.contains("blobs/");
+        if !carries_save {
+            b = b.timeout(Duration::from_secs(30));
+        }
         for (n, v) in &req.headers {
             b = b.header(n.as_str(), v.as_str());
         }

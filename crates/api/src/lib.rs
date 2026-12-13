@@ -333,6 +333,10 @@ pub trait EventSink: Send + Sync {
 pub trait Backend: Send + Sync {
     async fn get_state(&self) -> AppState;
 
+    /// The shell tells whether the app's window is visible; the engine polls the crews faster
+    /// while it is, and at once when it becomes visible.
+    async fn set_window_visible(&self, _visible: bool) {}
+
     async fn rename_world(&self, world: &str, name: &str) -> Result<(), ActionError>;
     async fn share_world(&self, world: &str, crew: &str) -> Result<(), ActionError>;
     async fn stop_sharing(&self, world: &str) -> Result<(), ActionError>;

@@ -103,6 +103,19 @@ pub fn read_manifest(library: &Path) -> Manifest {
         .unwrap_or_default()
 }
 
+/// Files and folders whose change time says the installation changed: the app manifest, the
+/// Workshop state, the mods folder and the Workshop content folder.
+pub fn watched(account_mods: Option<&Path>, library: Option<&Path>) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = account_mods.map(|m| m.to_path_buf()).into_iter().collect();
+    if let Some(lib) = library {
+        let apps = lib.join("steamapps");
+        v.push(apps.join(format!("appmanifest_{APP_ID}.acf")));
+        v.push(apps.join("workshop").join(format!("appworkshop_{APP_ID}.acf")));
+        v.push(apps.join("workshop").join("content").join(APP_ID.to_string()));
+    }
+    v
+}
+
 /// `PersonaName` of the account in `config/loginusers.vdf`.
 pub fn persona_name(loginusers: &str, account_id: u64) -> Option<String> {
     let id64 = (STEAM_ID64_BASE + account_id).to_string();

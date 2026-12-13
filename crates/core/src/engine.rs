@@ -20,6 +20,7 @@ use chrono::{DateTime, Duration as CDuration, Utc};
 use dts_api::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, Weak};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
@@ -29,8 +30,10 @@ use tokio::sync::Mutex;
 pub struct Timings {
     /// Game process, log, saves folder, uploads, claims.
     pub watch: Duration,
-    /// Catch up with every crew.
+    /// Catch up with every crew while the window is hidden and the game is closed.
     pub poll: Duration,
+    /// Catch up with every crew while the window is visible or the game is running.
+    pub poll_active: Duration,
     /// Claim renewal while a shared world is open.
     pub renew: Duration,
     /// A claim not renewed for this long (storage clock) stopped responding.
@@ -53,6 +56,7 @@ impl Default for Timings {
         Timings {
             watch: Duration::from_secs(2),
             poll: Duration::from_secs(60),
+            poll_active: Duration::from_secs(10),
             renew: Duration::from_secs(60),
             stale: Duration::from_secs(120),
             lapse: Duration::from_secs(600),
@@ -149,6 +153,8 @@ struct CrewCache {
     managers: Vec<String>,
     invite_link: Option<String>,
     store_now: Option<(DateTime<Utc>, Instant)>,
+    /// When managers and the invite link were last read.
+    aux_at: Option<Instant>,
 }
 
 impl CrewCache {
@@ -192,6 +198,7 @@ struct GameNow {
     session: Session,
     tail: Option<LogTail>,
     persona: Option<String>,
+    install_stamp: Vec<Option<(std::time::SystemTime, u64)>>,
 }
 
 #[derive(Debug, Clone)]
@@ -399,6 +406,12 @@ pub struct Engine {
     inner: Mutex<Inner>,
     snapshot: StdMutex<AppState>,
     tasks: StdMutex<Vec<tokio::task::JoinHandle<()>>>,
+    /// The app's window is visible (set by the shell).
+    visible: AtomicBool,
+    /// The game runs (mirrors the watcher's view, readable without the lock).
+    running: AtomicBool,
+    /// Wakes the poller for an immediate round.
+    poke: tokio::sync::Notify,
 }
 
 impl Engine {
@@ -444,6 +457,9 @@ impl Engine {
             inner: Mutex::new(inner),
             snapshot: StdMutex::new(AppState::default()),
             tasks: StdMutex::new(Vec::new()),
+            visible: AtomicBool::new(false),
+            running: AtomicBool::new(false),
+            poke: tokio::sync::Notify::new(),
         });
         {
             let mut g = e.inner.lock().await;
@@ -476,13 +492,20 @@ impl Engine {
             }
         }));
         let weak: Weak<Engine> = Arc::downgrade(self);
-        let poll = self.cfg.timings.poll;
         tasks.push(tokio::spawn(async move {
             loop {
                 let Some(e) = weak.upgrade() else { break };
-                e.catch_up().await;
+                // A panic in one round must not end the poller.
+                let round = e.clone();
+                let _ = tokio::spawn(async move { round.catch_up().await }).await;
+                let t = &e.cfg.timings;
+                let wait = if e.visible.load(Ordering::SeqCst) || e.running.load(Ordering::SeqCst) { t.poll_active } else { t.poll };
+                let poke = e.clone();
                 drop(e);
-                tokio::time::sleep(poll).await;
+                tokio::select! {
+                    _ = tokio::time::sleep(wait) => {}
+                    _ = poke.poke.notified() => {}
+                }
             }
         }));
     }
@@ -572,6 +595,8 @@ impl Engine {
         let running = (self.probe)();
         if running != g.game.running {
             g.game.running = running;
+            self.running.store(running, Ordering::SeqCst);
+            self.poke.notify_one();
             if running {
                 started = true;
             } else {
@@ -595,6 +620,9 @@ impl Engine {
                 }
             }
         }
+        if self.install_stamp(g) != g.game.install_stamp {
+            self.refresh_installation(g);
+        }
         self.scan(g);
         (live, started)
     }
@@ -617,6 +645,16 @@ impl Engine {
         if let (Some(steam), Some(acc)) = (steam_dir.as_deref(), p.account_number()) {
             g.game.persona = steam::read_persona_name(steam, acc);
         }
+        g.game.install_stamp = self.install_stamp(g);
+    }
+
+    /// Modification times of the files `refresh_installation` reads (a cheap check per round).
+    fn install_stamp(&self, g: &Inner) -> Vec<Option<(std::time::SystemTime, u64)>> {
+        let Some(p) = &g.game.paths else { return vec![] };
+        steam::watched(Some(&p.mods()), g.game.library.as_deref())
+            .iter()
+            .map(|f| std::fs::metadata(f).ok().map(|m| (m.modified().unwrap_or(std::time::UNIX_EPOCH), m.len())))
+            .collect()
     }
 
     fn scan(&self, g: &mut Inner) {
@@ -827,6 +865,17 @@ impl Engine {
         for w in warn {
             g.push_notice(NoticeKind::ModWarning { world: w }, &*self.sink);
         }
+        // This PC's game facts changed: tell the crew now, not at the next poll.
+        let ids: Vec<String> = g.crews.keys().cloned().collect();
+        for id in ids {
+            if Self::store_of(&g, &id).is_none() {
+                continue;
+            }
+            let key = serde_json::to_string(&(&g.facts(), &g.game.mod_facts, g.me())).unwrap_or_default();
+            if g.crews[&id].member_written.as_ref().is_some_and(|(_, k)| *k != key) {
+                self.write_member(&mut g, &id, true).await;
+            }
+        }
         self.upload_changed(&mut g).await;
         self.update_claim(&mut g).await;
         if !g.pending.is_empty() {
@@ -959,6 +1008,7 @@ impl Engine {
         self.update_claim_inner(g).await;
         let after = g.claim.as_ref().map(|c| (c.crew.clone(), c.world.clone(), c.since.clone()));
         if before != after {
+            self.poke.notify_one();
             let _ = g.local.save_claims(&g.claim.as_ref().map(|c| (&c.crew, &c.world, &c.since, &c.taken_over_from)));
         }
     }
@@ -1101,12 +1151,17 @@ impl Engine {
             c.claims.retain(|d, _| listed.contains(&baton_path(d)));
             c.blobs = blobs;
         }
-        if let Ok(m) = store.managers().await {
-            g.crews.get_mut(crew).unwrap().cache.managers = m;
+        // Managers and the invite link change rarely: ask at the slow pace only.
+        if g.crews[crew].cache.aux_at.is_none_or(|t| t.elapsed() >= self.cfg.timings.poll) {
+            if let Ok(m) = store.managers().await {
+                g.crews.get_mut(crew).unwrap().cache.managers = m;
+            }
+            let is_manager = g.crews[crew].cache.managers.contains(&device);
+            let link = if is_manager { store.invite_link().await.ok().flatten() } else { None };
+            let c = &mut g.crews.get_mut(crew).unwrap().cache;
+            c.invite_link = link;
+            c.aux_at = Some(Instant::now());
         }
-        let is_manager = g.crews[crew].cache.managers.contains(&device);
-        let link = if is_manager { store.invite_link().await.ok().flatten() } else { None };
-        g.crews.get_mut(crew).unwrap().cache.invite_link = link;
         self.write_member(g, crew, false).await;
         // Names from the crew.
         let mut renamed = false;
@@ -1703,6 +1758,12 @@ impl Engine {
 impl Backend for Engine {
     async fn get_state(&self) -> AppState {
         self.snapshot.lock().unwrap().clone()
+    }
+
+    async fn set_window_visible(&self, visible: bool) {
+        if self.visible.swap(visible, Ordering::SeqCst) != visible && visible {
+            self.poke.notify_one();
+        }
     }
 
     async fn rename_world(&self, world: &str, name: &str) -> Result<(), ActionError> {
