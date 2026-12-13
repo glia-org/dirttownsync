@@ -37,3 +37,12 @@ A second instance on one PC (for testing) runs with the environment variable `DT
 - Real game data (read only, never write): `/mnt/c/Users/<user>/AppData/Roaming/Dirt Town/<account>/` (`saves/`, `backup/`, `log/`, `settings.machine.toml`, `mods/`), log `…/Dirt Town/dirttown.log`, Steam manifest `/mnt/c/Program Files (x86)/Steam/steamapps/appmanifest_5275590.acf`. Copy what tests need into the crate's test fixtures (save headers only: the first 4 KB of a save is enough for header tests; do not copy whole saves into the repository).
 - Before starting any Windows program other than cargo, node/npm and Edge, check that Escape from Tarkov is not running (`tasklist.exe /FI "IMAGENAME eq EscapeFromTarkov.exe"`); never touch its process or files.
 - No git commits (no git identity is configured yet). Do not change files outside your part, except adding yourself to nothing: the workspace `Cargo.toml` already lists all members.
+
+## Settled during the build (v0.1)
+
+- **Invite link form:** `dirttown-sync://join/cf/<workers.dev host>#<join code>` and `dirttown-sync://join/folder?path=<urlencoded>#<code>` (spec §7's base64 form is dropped). The later invite web page wraps these.
+- **Worker name:** `dts-crew-<8 random>`.
+- **Invite link for other managers:** the Worker keeps the current code sealed with the key of the manager who made it, so only that manager can show it again; any other manager sees "Make a new link" (members stay connected).
+- **Several Cloudflare accounts:** setup uses the first account the token can see.
+- **Token permissions:** Account · Workers Scripts · Edit and Account · Account Settings · Read; pre-filled token page in `worker/README.md`.
+- **Setup error codes** come back as `ActionError::Other("cloudflare_bad_token" | "cloudflare_missing_permission:<name>" | "cloudflare_not_answering" | "cloudflare_api:<detail>")` or `Store(Network)`; the window turns them into text.

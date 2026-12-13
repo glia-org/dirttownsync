@@ -1,0 +1,13 @@
+# Local development and tests only (`npm run dev`). The app deploys the Worker itself
+# through Cloudflare's API with the same module, binding and migration (crates/store-cloudflare).
+name = "dts-crew-dev"
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+
+[[durable_objects.bindings]]
+name = "CREW"
+class_name = "Crew"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Crew"]

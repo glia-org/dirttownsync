@@ -1,0 +1,17 @@
+[package]
+name = "dts-store-cloudflare"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+dts-api = { path = "../api" }
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "system-proxy"] }
+tokio = { version = "1", features = ["time"] }
+sha2 = "0.10"
+getrandom = "0.3"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

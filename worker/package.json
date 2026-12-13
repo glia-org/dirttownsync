@@ -1,0 +1,13 @@
+{
+  "name": "dirttown-crew-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/",
+    "dev": "wrangler dev --port 8787 --var SETUP_SECRET:dev-setup-secret"
+  },
+  "devDependencies": {
+    "miniflare": "^5",
+    "wrangler": "^4"
+  }
+}
