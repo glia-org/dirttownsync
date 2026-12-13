@@ -751,6 +751,7 @@ impl Engine {
                         superseded_slots: vec![],
                         gone_slots: vec![],
                         removed: false,
+                        was_shared: false,
                     });
                     changed = true;
                     continue;
@@ -772,6 +773,7 @@ impl Engine {
                 superseded_slots: vec![],
                 gone_slots: vec![],
                 removed: false,
+                was_shared: false,
             };
             if !initial {
                 let earlier = g
@@ -1201,6 +1203,7 @@ impl Engine {
                     superseded_slots: vec![],
                     gone_slots: vec![],
                     removed: false,
+                    was_shared: false,
                 });
                 g.save_worlds();
                 arrived = same.is_none();
@@ -1627,6 +1630,7 @@ impl Engine {
         {
             let lw = &mut g.worlds[idx];
             lw.crew = Some(crew.to_string());
+            lw.was_shared = false;
             lw.last_sha256 = String::new();
         }
         g.save_worlds();
@@ -1637,6 +1641,7 @@ impl Engine {
 
     async fn stop_sharing_locked(&self, g: &mut Inner, world: &str, idx: usize) {
         let lw = &mut g.worlds[idx];
+        lw.was_shared |= lw.crew.is_some();
         lw.crew = None;
         lw.last_version = None;
         g.pending.remove(world);
@@ -1748,7 +1753,7 @@ impl Backend for Engine {
         if w.removed || !g.is_deleted(&w) {
             return Err(ActionError::NotAllowed);
         }
-        if w.crew.is_some() {
+        if w.crew.is_some() || w.was_shared {
             self.stop_sharing_locked(&mut g, world, idx).await;
             // The record stays, hidden, so the crew's copy is not placed here again.
             g.worlds[idx].removed = true;
@@ -1820,6 +1825,7 @@ impl Backend for Engine {
             superseded_slots: vec![],
             gone_slots: vec![],
             removed: false,
+            was_shared: false,
         });
         g.save_worlds();
         self.publish(&mut g);

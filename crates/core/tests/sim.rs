@@ -580,3 +580,113 @@ async fn removing_a_deleted_shared_world_keeps_it_off_the_list_and_the_crew_unto
     assert_eq!(b.read("flower_hill.2.save"), None);
     assert!(matches!(a.world(&w).await.state, WorldState::UpToDate));
 }
+
+// ---------------------------------------------------------------- stop sharing after a delete
+
+impl Dev {
+    /// A new engine on the same data folder, as after closing and reopening the app.
+    async fn restart(&mut self) {
+        self.e.stop();
+        let dir = self._dir.path();
+        let r = self.running.clone();
+        let cfg = EngineConfig {
+            secrets: Secrets::File(dir.join("data/secrets.json")),
+            data_dir: dir.join("data"),
+            game_dir: self.saves.parent().map(|p| p.to_path_buf()),
+            log_file: None,
+            steam_dir: Some(dir.join("Steam")),
+            timings: timings(),
+            app_version: "test".into(),
+            platform: "windows".into(),
+            game_running: Some(Arc::new(move || r.load(Ordering::SeqCst))),
+            system_language: Some(Language::En),
+        };
+        self.e = Engine::new(cfg, builtin_connectors(), self.sink.clone()).await.unwrap();
+    }
+}
+
+/// B deletes the placed save and the grace time passes.
+async fn delete_on_b(b: &Dev, w: &str) {
+    std::fs::remove_file(b.saves.join("flower_hill.2.save")).unwrap();
+    b.sync().await;
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    b.sync().await;
+    assert!(matches!(b.world(w).await.state, WorldState::DeletedInGame), "{:?}", b.world(w).await.state);
+}
+
+async fn assert_private_deleted_and_nothing_placed(a: &Dev, b: &mut Dev, w: &str) {
+    for _ in 0..2 {
+        b.sync().await;
+        assert!(b.read("flower_hill.2.save").is_none(), "nothing placed on B");
+        let v = b.world(w).await;
+        assert!(!v.shared && matches!(v.state, WorldState::DeletedInGame), "{:?}", v.state);
+    }
+    // A saves a newer version: nothing arrives on B, A keeps working.
+    a.play("flower_hill.save", 3000, "anna-3");
+    a.sync().await;
+    b.sync().await;
+    assert!(b.read("flower_hill.2.save").is_none());
+    assert!(a.world(w).await.shared);
+    assert!(matches!(a.world(w).await.state, WorldState::UpToDate), "{:?}", a.world(w).await.state);
+    b.restart().await;
+    b.sync().await;
+    b.sync().await;
+    assert!(b.read("flower_hill.2.save").is_none(), "nothing placed after restart");
+    let v = b.world(w).await;
+    assert!(!v.shared && matches!(v.state, WorldState::DeletedInGame), "{:?}", v.state);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_sharing_after_deleting_the_save_places_nothing_again() {
+    let (_store, a, mut b, _crew, w) = crew_of_two().await;
+    delete_on_b(&b, &w).await;
+    b.e.stop_sharing(&w).await.unwrap();
+    assert_private_deleted_and_nothing_placed(&a, &mut b, &w).await;
+    // The world can still be removed from the list.
+    b.e.remove_world(&w).await.unwrap();
+    b.sync().await;
+    b.restart().await;
+    b.sync().await;
+    assert!(b.state().await.worlds.iter().all(|x| x.world != w));
+    assert!(b.read("flower_hill.2.save").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_the_save_after_stop_sharing_places_nothing_again() {
+    let (_store, a, mut b, _crew, w) = crew_of_two().await;
+    b.e.stop_sharing(&w).await.unwrap();
+    delete_on_b(&b, &w).await;
+    assert_private_deleted_and_nothing_placed(&a, &mut b, &w).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn removing_a_deleted_shared_world_places_nothing_again() {
+    let (_store, a, mut b, _crew, w) = crew_of_two().await;
+    delete_on_b(&b, &w).await;
+    b.e.remove_world(&w).await.unwrap();
+    for _ in 0..2 {
+        b.sync().await;
+    }
+    a.play("flower_hill.save", 3000, "anna-3");
+    a.sync().await;
+    b.sync().await;
+    b.restart().await;
+    b.sync().await;
+    assert!(b.read("flower_hill.2.save").is_none());
+    assert!(b.state().await.worlds.iter().all(|x| x.world != w));
+    assert!(matches!(a.world(&w).await.state, WorldState::UpToDate));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_sharing_a_present_world_then_a_newer_version_places_nothing() {
+    let (_store, a, mut b, _crew, w) = crew_of_two().await;
+    b.e.stop_sharing(&w).await.unwrap();
+    a.play("flower_hill.save", 3000, "anna-3");
+    a.sync().await;
+    b.sync().await;
+    b.restart().await;
+    b.sync().await;
+    assert!(b.read("flower_hill.3.save").is_none());
+    assert!(b.read("flower_hill.2.save").unwrap().ends_with(b"anna-1"));
+    assert!(!b.world(&w).await.shared);
+}

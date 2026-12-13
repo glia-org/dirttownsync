@@ -53,6 +53,10 @@ pub struct LocalWorld {
     /// placed again; it is never shown.
     #[serde(default)]
     pub removed: bool,
+    /// Shared with a crew once and stopped on this PC. Removing it from the list then keeps
+    /// a hidden record, so the crew's copy is not placed here again.
+    #[serde(default)]
+    pub was_shared: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -208,6 +212,7 @@ mod tests {
             superseded_slots: vec![],
             gone_slots: vec![],
             removed: false,
+            was_shared: false,
         };
         s.save_worlds(std::slice::from_ref(&w)).unwrap();
         assert_eq!(s.worlds(), vec![w]);
