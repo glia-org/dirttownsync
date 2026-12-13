@@ -1,5 +1,5 @@
 // The window's only door to the backend: Tauri commands in the app, the in-browser bridge in a plain browser.
-import type { ActionError, AppState, JoinPreview, Settings } from './types';
+import type { ActionError, AppState, JoinPreview, Settings, UpdateMode, UpdateStatus } from './types';
 
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -41,7 +41,11 @@ export const api = {
   stepDown: (crew: string) => call<void>('step_down', { crew }),
   removeMember: (crew: string, device: string) => call<void>('remove_member', { crew, device }),
   dismissNotice: (id: string) => call<void>('dismiss_notice', { id }),
-  setSettings: (settings: Settings) => call<void>('set_settings', { settings })
+  setSettings: (settings: Settings) => call<void>('set_settings', { settings }),
+  getUpdateStatus: () => call<UpdateStatus>('get_update_status'),
+  setUpdateMode: (mode: UpdateMode) => call<UpdateStatus>('set_update_mode', { mode }),
+  checkUpdatesNow: () => call<UpdateStatus>('check_updates_now'),
+  restartNow: () => call<UpdateStatus>('restart_now')
 };
 
 export async function openExternal(url: string): Promise<void> {

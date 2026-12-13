@@ -2,7 +2,7 @@
   import { api } from '../lib/api';
   import { fmtDay, fmtMinutes, fmtSince, gameRowText, gameWords, minutesFrom, minutesUntil, names } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
-  import { addBar, askDialog, closeBar, crew, go, selectWorld, ui, useSplit, world, worlds } from '../lib/store.svelte';
+  import { addBar, askDialog, closeBar, crew, go, restartNow, selectWorld, ui, useSplit, world, worlds } from '../lib/store.svelte';
   import { forkWorlds, playingWorlds, shortName, staleWorlds } from '../lib/world';
   import type { Notice, WorldView } from '../lib/types';
   import Icon from './Icon.svelte';
@@ -46,6 +46,18 @@
 {/each}
 
 {#if !localOnly}
+<!-- a new version of the app is ready -->
+{#if ui.update?.ready && ui.updateBarClosed !== ui.update.ready}
+  {@const u = ui.update}
+  <div class="infobar info">
+    {#if u.waiting}<span class="spin" aria-hidden="true"></span>{:else}<Icon name="renew" />{/if}
+    <div class="ib-text"><b>{t('Version {v} is ready.', { v: u.ready })}</b><br>
+      <span class="muted">{u.waiting ? t('The app restarts as soon as your shared world is closed and nothing is being sent or received.') : u.mode === 'automatic' ? t('It installs the next time the app starts, or right now.') : t('It installs when you restart the app.')}</span></div>
+    {#if !u.waiting}<button class="btn primary" onclick={restartNow}>{t('Restart now')}</button>{/if}
+    {@render close(() => (ui.updateBarClosed = u.ready))}
+  </div>
+{/if}
+
 <!-- joined a crew -->
 {#if ui.joined && joinedCrew}
   {#if receiving > 0}

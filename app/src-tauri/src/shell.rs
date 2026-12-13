@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use dts_api::{AppState, Backend, EventSink, Language, Notice, Progress, WorldState, EVENT_NOTICE, EVENT_PROGRESS, EVENT_STATE};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder, Wry};
 
 use crate::commands::{self, BackendState};
 
@@ -123,6 +123,7 @@ pub fn run() {
     }
     builder
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle().clone();
             let sink = Arc::new(TauriSink { app: handle.clone(), tray_texts: Mutex::new(None) });
@@ -135,7 +136,16 @@ pub fn run() {
                     .map_err(|e| format!("Dirt Town Sync could not start: {e}"))?
             };
             let initial = tauri::async_runtime::block_on(backend.get_state());
-            app.manage(BackendState(backend));
+            app.manage(BackendState(backend.clone()));
+
+            // Updates: a version downloaded earlier is installed here, before the window opens.
+            let update_ctl = crate::updates::UpdateCtl::new(handle.clone(), dts_core::local::default_data_dir());
+            app.manage(update_ctl.clone());
+            if crate::updates::enabled() {
+                update_ctl.restore_pending();
+                update_ctl.install_on_start(&initial);
+                crate::updates::spawn(update_ctl, backend);
+            }
 
             // Tray: status line, open, quit.
             let de = initial.settings.language.unwrap_or(initial.language) == Language::De;
@@ -177,6 +187,11 @@ pub fn run() {
                     show_main(&h);
                 });
             }
+
+            // The window is made here, not by the config, so that an update can install before it opens.
+            for config in app.config().app.windows.iter() {
+                WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -207,6 +222,10 @@ pub fn run() {
             commands::set_settings,
             commands::dev_build,
             commands::token_page_url,
+            crate::updates::get_update_status,
+            crate::updates::set_update_mode,
+            crate::updates::check_updates_now,
+            crate::updates::restart_now,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Dirt Town Sync");

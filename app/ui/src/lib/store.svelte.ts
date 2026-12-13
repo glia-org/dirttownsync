@@ -1,7 +1,7 @@
 // The window's state: what the backend pushed (`app`), plus what only the window knows (page, dialogs, bars).
 import { api, inTauri, isActionError, listen, openExternal } from './api';
 import { clock, i18n, systemLanguage, t } from './i18n.svelte';
-import type { ActionError, AppState, CrewView, JoinPreview, Language, Notice, Progress, Settings, WorldView } from './types';
+import type { ActionError, AppState, CrewView, JoinPreview, Language, Notice, Progress, Settings, UpdateMode, UpdateStatus, WorldView } from './types';
 import { bySite, type WorldX } from './world';
 
 export type Page = 'home' | 'detail' | 'crew' | 'create' | 'settings' | 'fork';
@@ -34,6 +34,8 @@ export interface Toast { title: string; body?: string; world?: string; error?: b
 export type StoreChoice = 'cf' | 'onedrive' | 'dropbox' | 'gdrive';
 export const ui = $state({
   app: null as AppState | null,
+  update: null as UpdateStatus | null,
+  updateBarClosed: null as string | null,
   page: 'home' as Page,
   sel: null as string | null,
   rename: false,
@@ -146,6 +148,8 @@ export async function init(patch?: Record<string, any>) {
   ui.dev = await api.devBuild().catch(() => false);
   applyState(await api.getState());
   await listen<AppState>('state', applyState);
+  ui.update = await api.getUpdateStatus().catch(() => null);
+  await listen<UpdateStatus>('update', (u) => (ui.update = u));
   await listen<Notice>('notice', () => { /* notices arrive inside the state */ });
   await listen<Progress>('progress', (p) => {
     if (p.op !== 'create_crew') return;
@@ -292,6 +296,20 @@ export async function startJoin(link: string) {
 export async function setSetting(patch: Partial<Settings>) {
   if (!ui.app) return;
   await attempt(() => api.setSettings({ ...ui.app!.settings, ...patch }));
+}
+
+export async function setUpdateMode(mode: UpdateMode) {
+  const r = await attempt(() => api.setUpdateMode(mode));
+  if (r.ok) ui.update = r.value;
+}
+export async function checkUpdatesNow() {
+  if (ui.update) ui.update = { ...ui.update, checking: true, outcome: null };
+  const r = await attempt(() => api.checkUpdatesNow());
+  if (r.ok) ui.update = r.value;
+}
+export async function restartNow() {
+  const r = await attempt(() => api.restartNow());
+  if (r.ok) ui.update = r.value;
 }
 
 export async function copyInvite(link: string | null) {

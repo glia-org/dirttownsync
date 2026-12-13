@@ -1,8 +1,8 @@
 <script lang="ts">
   import { crewStorage, creatorName } from '../lib/format';
   import { i18n, t } from '../lib/i18n.svelte';
-  import { askDialog, go, setSetting, startCreate, startJoin, ui } from '../lib/store.svelte';
-  import type { Language } from '../lib/types';
+  import { askDialog, checkUpdatesNow, go, restartNow, setSetting, setUpdateMode, startCreate, startJoin, ui } from '../lib/store.svelte';
+  import type { Language, UpdateMode } from '../lib/types';
   import Icon from './Icon.svelte';
   import Title from './Title.svelte';
 
@@ -12,6 +12,21 @@
   const gw = $derived(app.game.language === 'en' ? 'Load' : 'Laden');
   const langChoice = $derived(s.language ?? 'system');
   function pickLang(v: string) { void setSetting({ language: v === 'system' ? null : (v as Language) }); }
+  const up = $derived(ui.update);
+  const updateLine = $derived(
+    !up ? '' :
+    up.checking ? t('Looking for a new version…') :
+    up.waiting ? t('The app restarts as soon as your shared world is closed and nothing is being sent or received.') :
+    up.ready ? t('Version {v} is ready.', { v: up.ready }) :
+    up.outcome === 'up_to_date' ? t('You have the latest version.') :
+    up.outcome === 'failed' ? t('Couldn’t look for a new version just now. Try again later.') :
+    up.mode === 'off' ? t('Not looking for new versions.') : t('Looks for a new version when the app starts and every few hours.')
+  );
+  const modeLine = $derived(
+    up?.mode === 'off' ? t('The app never looks for new versions. Use “Check now” when you want one.') :
+    up?.mode === 'tell_me' ? t('A new version downloads in the background. You choose when to restart; nothing is installed on its own.') :
+    t('A new version downloads in the background and installs the next time the app starts. It never interrupts a game or a transfer.')
+  );
 </script>
 
 {#snippet toggle(on: boolean, label: string, onclick: () => void)}
@@ -43,5 +58,14 @@
     {/each}
     <div class="setrow"><Icon name="invite" /><div class="grow"><b>{t('Join another crew')}</b><div class="field" style="margin-top:.4em"><input class="input" bind:value={ui.pasteLink} placeholder={t('Paste the invite link')} aria-label={t('Invite link')} onkeydown={(e) => { if (e.key === 'Enter') void startJoin(ui.pasteLink); }} /><button class="btn" onclick={() => startJoin(ui.pasteLink)}>{t('Join')}</button></div>{#if ui.joinError}<div class="err-text">{ui.joinError}</div>{/if}</div></div>
     <div class="setrow"><Icon name="plus" /><div class="grow"><b>{t('Create another crew')}</b></div><button class="btn" onclick={startCreate}>{t('Create a crew')}</button></div></div>
-  <div class="section"><h3>{t('About')}</h3><div class="setrow"><Icon name="info" /><div class="grow"><b>Dirt Town Sync 0.1.0</b><div class="desc">{t('not made by the makers of Dirt Town')}</div></div></div></div>
+  {#if up}
+  <div class="section"><h3>{t('Updates')}</h3>
+    <div class="setrow"><Icon name="renew" /><div class="grow"><b>{t('Dirt Town Sync {v}', { v: up.version })}</b><div class="desc" aria-live="polite">{updateLine}</div></div>
+      {#if up.ready && !up.waiting}<button class="btn primary" onclick={restartNow}>{t('Restart now')}</button>{/if}
+      <button class="btn" disabled={up.checking} onclick={checkUpdatesNow}>{up.checking ? t('Checking…') : t('Check now')}</button></div>
+    <div class="setrow"><Icon name="down" /><div class="grow"><b>{t('New versions')}</b><div class="desc">{modeLine}</div></div>
+      <select class="langsel" aria-label={t('New versions')} value={up.mode} onchange={(e) => setUpdateMode(e.currentTarget.value as UpdateMode)}>
+        <option value="automatic">{t('Automatic')}</option><option value="tell_me">{t('Tell me only')}</option><option value="off">{t('Off')}</option></select></div></div>
+  {/if}
+  <div class="section"><h3>{t('About')}</h3><div class="setrow"><Icon name="info" /><div class="grow"><b>Dirt Town Sync {up?.version ?? ''}</b><div class="desc">{t('not made by the makers of Dirt Town')}</div></div></div></div>
 </div>

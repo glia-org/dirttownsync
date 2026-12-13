@@ -50,6 +50,11 @@ export interface MemberView {
 export interface CrewView {
   crew: string; name: string; kind: StoreKind; me_manager: boolean; members: MemberView[]; differences: Difference[]; invite_link: string | null;
 }
+export type UpdateMode = 'automatic' | 'tell_me' | 'off';
+/** The app's own update state (not part of the backend contract): see src-tauri/src/updates.rs. */
+export interface UpdateStatus {
+  mode: UpdateMode; version: string; ready: string | null; checking: boolean; waiting: boolean; outcome: 'up_to_date' | 'ready' | 'failed' | null;
+}
 export interface Settings { start_with_system: boolean; share_new_automatically: boolean; language: Language | null }
 
 export type NoticeKind =

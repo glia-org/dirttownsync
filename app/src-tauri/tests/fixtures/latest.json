@@ -1,0 +1,11 @@
+{
+  "version": "0.2.0",
+  "notes": "Updates install themselves now.",
+  "pub_date": "2026-12-14T09:00:00Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRlc3QgZml4dHVyZQ==",
+      "url": "https://github.com/glia-org/dirttownsync/releases/download/v0.2.0/DirtTownSync_0.2.0_x64-setup.exe"
+    }
+  }
+}

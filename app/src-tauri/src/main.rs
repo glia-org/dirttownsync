@@ -5,6 +5,7 @@ mod backend;
 mod commands;
 mod mock;
 mod shell;
+mod updates;
 
 fn main() {
     shell::run();

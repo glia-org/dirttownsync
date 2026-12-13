@@ -2,18 +2,28 @@
 // as the Rust mock (mock-state.json), with the same kinds of actions. For checking the screens in a browser.
 import { baseState, scenario, PROTO_NOW, type UiPatch } from './scenarios';
 import { pinNow } from './format';
-import type { ActionError, AppState, CrewView, JoinPreview, Progress, Settings, WorldView } from './types';
+import type { ActionError, AppState, CrewView, JoinPreview, Progress, Settings, UpdateStatus, WorldView } from './types';
 
 type Handler = (payload: unknown) => void;
 const handlers: Record<string, Handler[]> = {};
 let st: AppState = baseState();
 let uiPatch: UiPatch = {};
 let counter = 0;
+let up: UpdateStatus = { mode: 'automatic', version: '0.1.0', ready: null, checking: false, waiting: false, outcome: null };
 
 export function initBridge(show: string | null): UiPatch {
   pinNow(PROTO_NOW);
   const sc = scenario(show ?? 'all');
   st = sc.state; uiPatch = sc.ui;
+  // ?update=ready|waiting|tell_me|off|failed|latest: the Updates section and the bar in their states
+  const u = new URLSearchParams(location.search).get('update');
+  up = { mode: 'automatic', version: '0.1.0', ready: null, checking: false, waiting: false, outcome: null };
+  if (u === 'ready' || u === 'waiting') up.ready = '0.2.0';
+  if (u === 'waiting') up.waiting = true;
+  if (u === 'tell_me') { up.mode = 'tell_me'; up.ready = '0.2.0'; }
+  if (u === 'off') up.mode = 'off';
+  if (u === 'failed') up.outcome = 'failed';
+  if (u === 'latest') up.outcome = 'up_to_date';
   return uiPatch;
 }
 export function listen(event: string, cb: Handler): () => void {
@@ -116,6 +126,13 @@ async function run(cmd: string, a: Record<string, any>): Promise<unknown> {
       c.members = c.members.filter((x) => x.device !== a.device); c.differences = c.differences.filter((d) => d.device !== a.device); push(); return;
     }
     case 'dismiss_notice': st.notices = st.notices.filter((n) => n.id !== a.id); push(); return;
+    case 'get_update_status': return { ...up };
+    case 'set_update_mode': up = { ...up, mode: a.mode }; emit('update', { ...up }); return { ...up };
+    case 'check_updates_now': {
+      up = { ...up, checking: true, outcome: null }; emit('update', { ...up }); await wait(900);
+      up = { ...up, checking: false, outcome: 'up_to_date' }; emit('update', { ...up }); return { ...up };
+    }
+    case 'restart_now': up = { ...up, waiting: true }; emit('update', { ...up }); return { ...up };
     case 'set_settings': st.settings = a.settings as Settings; push(); return;
   }
   return fail({ kind: 'other', detail: `unknown command ${cmd}` });
