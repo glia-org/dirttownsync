@@ -241,6 +241,7 @@ impl UpdateCtl {
     /// Starts the installer. On Windows the app exits as soon as it has started; if it fails, the download is discarded.
     fn install_pending(&self) {
         let Some(update) = self.inner.lock().unwrap().pending.clone() else { return };
+        dts_core::applog::info(&format!("installing update {}", update.version));
         let result = match load_pending(&self.dir) {
             Some((_, installer)) => update.install(installer).map_err(|e| e.to_string()),
             None => Err("the downloaded installer is gone".to_string()),
@@ -248,7 +249,7 @@ impl UpdateCtl {
         match result {
             Ok(()) => self.app.restart(),
             Err(e) => {
-                eprintln!("update {} not installed: {e}", update.version);
+                dts_core::applog::error(&format!("update {} not installed: {e}", update.version));
                 discard_pending(&self.dir);
                 let mut g = self.inner.lock().unwrap();
                 g.pending = None;
@@ -320,7 +321,7 @@ impl UpdateCtl {
                     }
                 }
                 Err(e) => {
-                    eprintln!("update check failed: {e}");
+                    dts_core::applog::warn(&format!("update check failed: {e}"));
                     if manual {
                         g.outcome = Some(Outcome::Failed)
                     }
@@ -348,6 +349,7 @@ impl UpdateCtl {
             e.to_string()
         })?;
         let version = update.version.clone();
+        dts_core::applog::info(&format!("update {version} downloaded"));
         self.inner.lock().unwrap().pending = Some(update);
         crate::shell::notify_update_ready(&self.app, &version);
         Ok(true)

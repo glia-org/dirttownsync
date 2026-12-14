@@ -1,10 +1,11 @@
 <script lang="ts">
   import { fmtDay, fmtPlay, gameJustNowRow, gameWords } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
-  import { confirmDialog, copyOf, laterUpdate, ui, world } from '../lib/store.svelte';
+  import { confirmDialog, copyOf, laterUpdate, REPORT_DIALOGS, ui, world } from '../lib/store.svelte';
   import { capFirst, shortName } from '../lib/world';
 
-  const d = $derived(ui.dialog);
+  // the report dialogs are Reports.svelte's
+  const d = $derived(ui.dialog && !REPORT_DIALOGS.includes(ui.dialog.kind) ? ui.dialog : null);
   const app = $derived(ui.app!);
   const gw = $derived(gameWords(app));
   let ok: HTMLButtonElement | undefined = $state();

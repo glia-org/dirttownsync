@@ -5,6 +5,8 @@ mod autostart;
 mod backend;
 mod commands;
 mod mock;
+mod reports;
+mod sentry;
 mod shell;
 mod updates;
 

@@ -1,5 +1,5 @@
 // The window's only door to the backend: Tauri commands in the app, the in-browser bridge in a plain browser.
-import type { ActionError, AppState, JoinPreview, Settings, UpdateMode, UpdateStatus } from './types';
+import type { ActionError, AppState, CrashMode, CrashQuestion, JoinPreview, ReportInfo, ReportKind, Settings, UpdateMode, UpdateStatus } from './types';
 
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -46,7 +46,15 @@ export const api = {
   getUpdateStatus: () => call<UpdateStatus>('get_update_status'),
   setUpdateMode: (mode: UpdateMode) => call<UpdateStatus>('set_update_mode', { mode }),
   checkUpdatesNow: () => call<UpdateStatus>('check_updates_now'),
-  restartNow: () => call<UpdateStatus>('restart_now')
+  restartNow: () => call<UpdateStatus>('restart_now'),
+  reportInfo: () => call<ReportInfo>('report_info'),
+  setCrashMode: (mode: CrashMode) => call<ReportInfo>('set_crash_mode', { mode }),
+  reportDiagnostics: () => call<string>('report_diagnostics'),
+  /** Resolves with the report ID; rejects with a `SendError`. */
+  sendReport: (kind: ReportKind, text: string, contact: string, diagnostics: string | null) => call<string>('send_report', { kind, text, contact, diagnostics }),
+  crashQuestion: () => call<CrashQuestion | null>('crash_question'),
+  answerCrash: (send: boolean) => call<string[]>('answer_crash', { send }),
+  recordUiError: (message: string, stack: string) => call<void>('record_ui_error', { message, stack })
 };
 
 export async function openExternal(url: string): Promise<void> {

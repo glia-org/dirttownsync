@@ -1,8 +1,8 @@
 <script lang="ts">
   import { crewStorage, creatorName } from '../lib/format';
   import { i18n, t } from '../lib/i18n.svelte';
-  import { askDialog, checkUpdatesNow, go, restartNow, setSetting, setUpdateMode, startCreate, startJoin, ui } from '../lib/store.svelte';
-  import type { Language, UpdateMode } from '../lib/types';
+  import { askDialog, checkUpdatesNow, copyDiagnostics, go, openPrivacy, openReport, restartNow, setCrashMode, setSetting, setUpdateMode, startCreate, startJoin, ui } from '../lib/store.svelte';
+  import type { CrashMode, Language, UpdateMode } from '../lib/types';
   import Icon from './Icon.svelte';
   import Title from './Title.svelte';
 
@@ -26,6 +26,13 @@
     up?.mode === 'off' ? t('The app never looks for new versions. Use “Check now” when you want one.') :
     up?.mode === 'tell_me' ? t('A new version downloads in the background. You choose when to restart; nothing is installed on its own.') :
     t('A new version downloads in the background and installs the next time the app starts. It never interrupts a game or a transfer.')
+  );
+  const rep = $derived(ui.reportInfo);
+  const crashLine = $derived(
+    !rep?.can_send ? t('Crash reports stay on this PC: reporting isn’t set up in this build.') :
+    rep.crash_mode === 'always' ? t('After a crash, the report is sent at the next start without asking.') :
+    rep.crash_mode === 'never' ? t('Crash reports stay on this PC and are never sent.') :
+    t('After a crash, the app shows you the report at the next start and asks before sending it.')
   );
 </script>
 
@@ -67,5 +74,21 @@
       <select class="langsel" aria-label={t('New versions')} value={up.mode} onchange={(e) => setUpdateMode(e.currentTarget.value as UpdateMode)}>
         <option value="automatic">{t('Automatic')}</option><option value="tell_me">{t('Tell me only')}</option><option value="off">{t('Off')}</option></select></div></div>
   {/if}
+  {#if rep}
+  <div class="section" id="reports"><h3>{t('Reports')}</h3>
+    <div class="setrow" class:off={!rep.can_send}><Icon name="report" /><div class="grow"><b>{t('Report a problem or idea')}</b>
+      <div class="desc">{rep.can_send ? t('Nothing is sent to the maintainer unless you send a report or allow crash reports.') : t('Reporting isn’t set up in this build. Copy the diagnostics and send them to whoever gave you Dirt Town Sync.')}</div></div>
+      {#if !rep.can_send}<button class="btn" onclick={copyDiagnostics}>{t('Copy diagnostics')}</button>{/if}
+      <button class="btn" disabled={!rep.can_send} onclick={openReport}>{t('Report…')}</button></div>
+    <div class="setrow"><Icon name="bug" /><div class="grow"><b>{t('Crash reports')}</b><div class="desc">{crashLine}</div></div>
+      <select class="langsel" aria-label={t('Crash reports')} value={rep.crash_mode} onchange={(e) => setCrashMode(e.currentTarget.value as CrashMode)}>
+        <option value="ask">{t('Ask after a crash')}</option><option value="always">{t('Always send')}</option><option value="never">{t('Never')}</option></select></div>
+    <div class="setrow"><Icon name="shield" /><div class="grow"><b>{t('Privacy')}</b><div class="desc">{t('What a report holds, who receives it and how to have it deleted.')}</div></div>
+      <button class="btn" onclick={openPrivacy}>{t('Read…')}</button></div></div>
+  {/if}
   <div class="section"><h3>{t('About')}</h3><div class="setrow"><Icon name="info" /><div class="grow"><b>Dirt Town Sync {up?.version ?? ''}</b><div class="desc">{t('Not made by the makers of Dirt Town.')}</div></div></div></div>
 </div>
+
+<style>
+  .setrow.off > :global(svg), .setrow.off b { opacity: .55; }
+</style>

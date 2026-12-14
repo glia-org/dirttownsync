@@ -17,6 +17,14 @@ Dirt Town Sync is not made by the makers of Dirt Town.
 - When someone opens a shared world, the others see that they are playing. If their PC stops responding, anyone can take over after two minutes.
 - If two people played separate copies, both versions are kept and the crew chooses.
 
+Nothing is sent to the maintainer unless you send a report or allow crash reports. [PRIVACY.md](PRIVACY.md) says what a report holds, who receives it and how to have it deleted.
+
+## Reporting a problem or an idea
+
+In the app: Settings → Reports → **Report…**, or "Report a problem or idea…" in the tray menu. You see the diagnostics that go with it before you send, and can leave them out. No account needed.
+
+GitHub Issues stay open too, for anyone with a GitHub account. Issues are public: leave out your game's logs, saves and Steam account number.
+
 ## Building
 
 Requirements on Windows: Rust (stable, MSVC), the Visual Studio C++ build tools, Node.js.
@@ -26,7 +34,7 @@ cd app/ui && npm install && npm run build && cd ../..
 cargo build -p dirttown-sync --release --features custom-protocol
 ```
 
-The app is `target/release/dirttown-sync.exe`. Tests: `cargo test --workspace`; the crew Worker's tests: `cd worker && npm install && npm test`.
+The app is `target/release/dirttown-sync.exe`. It can send reports only when built with a Sentry DSN (the untracked `eng/sentry.dsn` or `DTS_SENTRY_DSN`); without one, the report button is greyed. Tests: `cargo test --workspace`; the crew Worker's tests: `cd worker && npm install && npm test`.
 
 ## Layout
 

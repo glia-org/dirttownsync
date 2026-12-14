@@ -14,6 +14,8 @@ export interface UiPatch {
   crewKind?: string;
   progress?: number;
   toast?: string;
+  /** Opens "Report a problem or idea" with this text; `sent` shows it sent. */
+  report?: { text: string; sent?: boolean };
 }
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -171,6 +173,10 @@ export function scenario(show: string): { state: AppState; ui: UiPatch } {
     }
     case 'deleted-remove': s = baseState(); pick(s, ['w-sand', 'w-solo', 'w-gone', 'w-road']); w(s, 'w-road').state = { kind: 'up_to_date' }; ui.sel = 'w-gone'; ui.dialog = { kind: 'remove_world', world: 'w-gone' }; break;
     case 'settings': ui.page = 'settings'; break;
+    case 'report': ui.page = 'settings'; ui.report = { text: 'Ben hosted Flower Hill last night, but the world didn’t arrive on my PC. The row says “Arriving” and stays there.' }; break;
+    case 'report-sent': ui.page = 'settings'; ui.report = { text: 'x', sent: true }; break;
+    case 'crash': break; // the bridge has a crash record waiting (crash_question)
+    case 'privacy': ui.page = 'settings'; ui.dialog = { kind: 'privacy', back: null }; break;
     case 'update-ready-dialog': ui.dialog = { kind: 'update_ready', version: '0.2.0' }; break;
     case 'nogame': s = firstStart(s); s.game.found = false; s.game.version = null; s.game.account_id = null; s.game.saves_folder = null; s.worlds = []; break;
     case 'nogame-settings': s.game.found = false; s.game.version = null; s.game.account_id = null; s.game.saves_folder = null; ui.page = 'settings'; break;

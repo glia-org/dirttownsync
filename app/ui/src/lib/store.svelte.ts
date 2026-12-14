@@ -1,7 +1,7 @@
 // The window's state: what the backend pushed (`app`), plus what only the window knows (page, dialogs, bars).
 import { api, inTauri, isActionError, listen, openExternal } from './api';
 import { clock, i18n, systemLanguage, t } from './i18n.svelte';
-import type { ActionError, AppState, CrewView, JoinPreview, Language, Notice, Progress, Settings, UpdateMode, UpdateStatus, WorldView } from './types';
+import type { ActionError, AppState, CrashMode, CrashQuestion, CrewView, JoinPreview, Language, Notice, Progress, ReportInfo, ReportKind, SendError, Settings, UpdateMode, UpdateStatus, WorldView } from './types';
 import { bySite, type WorldX } from './world';
 
 export type Page = 'home' | 'detail' | 'crew' | 'create' | 'settings' | 'fork';
@@ -17,7 +17,13 @@ export type Dialog =
   | { kind: 'fork_switch'; world: string }
   | { kind: 'leave'; crew: string }
   | { kind: 'join'; link: string; preview: JoinPreview }
-  | { kind: 'update_ready'; version: string };
+  | { kind: 'update_ready'; version: string }
+  // Reports.svelte draws these three
+  | { kind: 'report' }
+  | { kind: 'crash'; question: CrashQuestion }
+  | { kind: 'privacy'; back: Dialog | null };
+
+export const REPORT_DIALOGS = ['report', 'crash', 'privacy'];
 
 /** Bars the window makes itself after an action (spec §10.3). */
 export type Bar =
@@ -54,6 +60,10 @@ export const ui = $state({
   busy: false,
   pasteLink: '',
   joinError: '',
+  reportInfo: null as ReportInfo | null,
+  /** The report being written: kept for the session when the dialog is closed. */
+  report: { kind: 'problem' as ReportKind, text: '', contact: '', include: true, diagnostics: '', busy: false, sent: '', error: '' },
+  crashBusy: false,
   create: {
     step: 'where', store: 'cf' as StoreChoice, token: '', name: '', folder: '', busy: false, error: '', errorToken: false, failedStep: '',
     progressStep: '', progress: 0, link: '', share: {} as Record<string, boolean>, useFolder: false
@@ -181,6 +191,11 @@ export async function init(patch?: Record<string, any>) {
   // the player clicked the "update ready" notification
   await listen<string>('update-clicked', (version) => { ui.dialog = { kind: 'update_ready', version }; });
   await listen<Notice>('notice', () => { /* notices arrive inside the state */ });
+  ui.reportInfo = await api.reportInfo().catch(() => null);
+  await listen<null>('open-report', () => { void openReport(); });
+  // A crash record from an earlier run, and the setting says ask.
+  const crash = await api.crashQuestion().catch(() => null);
+  if (crash && !ui.dialog) ui.dialog = { kind: 'crash', question: crash };
   await listen<Progress>('progress', (p) => {
     if (p.op !== 'create_crew') return;
     ui.create.progressStep = p.step;
@@ -207,6 +222,10 @@ export function applyPatch(p: Record<string, any>) {
   if (p.progress != null) { ui.create.progress = p.progress; ui.create.progressStep = 'starting'; }
   if (p.bars) for (const b of [...p.bars].reverse()) addBar(b);
   if (p.joined) ui.joined = p.joined;
+  if (p.report) {
+    ui.report.text = p.report.text;
+    void openReport().then(() => { if (p.report.sent) ui.report.sent = 'k7q2m9xa'; });
+  }
 }
 
 // ------------------------------------------------------------------ navigation
@@ -218,6 +237,7 @@ export function selectWorld(id: string) {
 }
 export function back() {
   if (ui.dialog?.kind === 'update_ready') laterUpdate();
+  else if (ui.dialog?.kind === 'privacy' && ui.dialog.back) ui.dialog = ui.dialog.back;
   else if (ui.dialog) ui.dialog = null;
   else if (ui.rename) ui.rename = false;
   else if (ui.toast) ui.toast = null;
@@ -419,4 +439,67 @@ export async function finishCreate() {
     for (const [id, on] of Object.entries(c.share)) if (on) void api.shareWorld(id, nc.crew);
   }
   ui.page = 'crew';
+}
+
+// ------------------------------------------------------------------ reports
+
+/** "Report a problem or idea…": a sent report starts a new one; one that wasn't sent keeps its text. */
+export async function openReport() {
+  const r = ui.report;
+  if (r.sent) Object.assign(r, { kind: 'problem', text: '', contact: '', include: true, sent: '' });
+  r.error = '';
+  ui.dialog = { kind: 'report' };
+  r.diagnostics = await api.reportDiagnostics().catch(() => '');
+}
+
+export function openPrivacy() {
+  const d = ui.dialog;
+  ui.dialog = { kind: 'privacy', back: d && d.kind !== 'privacy' ? d : null };
+}
+
+export function sendErrorText(e: unknown): string {
+  const err = (typeof e === 'object' && e !== null && 'kind' in e ? e : { kind: 'no_connection' }) as SendError;
+  switch (err.kind) {
+    case 'not_set_up': return t('Reporting isn’t set up in this build. Copy the diagnostics and send them to whoever gave you Dirt Town Sync.');
+    case 'no_answer': return t('The report service didn’t answer in time. Try again in a few minutes.');
+    case 'busy': return t('The report service is busy right now (answer {s}). Try again in a few minutes.', { s: err.status });
+    case 'refused': return t('The report service didn’t accept the report (answer {s}).', { s: err.status });
+    default: return t('Couldn’t reach the report service. Check your internet connection and try again.');
+  }
+}
+
+export async function sendReport() {
+  const r = ui.report;
+  if (!r.text.trim() || r.busy) return;
+  r.busy = true; r.error = '';
+  try {
+    r.sent = await api.sendReport(r.kind, r.text.trim(), r.contact.trim(), r.include ? r.diagnostics : null);
+  } catch (e) { r.error = sendErrorText(e); }
+  r.busy = false;
+}
+
+/** The diagnostics on the clipboard, for a build that can't send or a report that didn't go. */
+export async function copyDiagnostics() {
+  const text = ui.report.diagnostics || (await api.reportDiagnostics().catch(() => ''));
+  try { await navigator.clipboard.writeText(text); } catch { /* clipboard may be refused outside the app */ }
+  toast(t('Diagnostics copied. Paste them into your message.'));
+}
+
+export async function answerCrash(send: boolean) {
+  if (ui.crashBusy) return;
+  ui.crashBusy = true;
+  try {
+    const sent = await api.answerCrash(send);
+    ui.dialog = null;
+    if (send) toast(sent.length ? t('Crash report sent. Thank you. Report {id}.', { id: sent.join(', ') }) : t('Crash report sent. Thank you.'));
+  } catch (e) {
+    ui.dialog = null;
+    toast(t('The crash report wasn’t sent: {why} It stays on this PC, and the app asks again at the next start.', { why: sendErrorText(e) }), { error: true });
+  }
+  ui.crashBusy = false;
+}
+
+export async function setCrashMode(mode: CrashMode) {
+  const r = await attempt(() => api.setCrashMode(mode));
+  if (r.ok) ui.reportInfo = r.value;
 }

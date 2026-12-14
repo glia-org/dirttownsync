@@ -2,7 +2,7 @@
 // as the Rust mock (mock-state.json), with the same kinds of actions. For checking the screens in a browser.
 import { baseState, scenario, PROTO_NOW, type UiPatch } from './scenarios';
 import { pinNow } from './format';
-import type { ActionError, AppState, CrewView, JoinPreview, Progress, Settings, UpdateStatus, WorldView } from './types';
+import type { ActionError, AppState, CrashMode, CrewView, JoinPreview, Progress, Settings, UpdateStatus, WorldView } from './types';
 
 type Handler = (payload: unknown) => void;
 const handlers: Record<string, Handler[]> = {};
@@ -10,6 +10,8 @@ let st: AppState = baseState();
 let uiPatch: UiPatch = {};
 let counter = 0;
 let up: UpdateStatus = { mode: 'automatic', version: '0.1.0', ready: null, checking: false, waiting: false, outcome: null };
+// ?report=off: a build without a place to send reports; ?report=fail: sending fails. ?crash=1: a crash record waits.
+let report = { canSend: true, fail: false, crashMode: 'ask' as CrashMode, crash: false };
 
 export function initBridge(show: string | null): UiPatch {
   pinNow(PROTO_NOW);
@@ -24,6 +26,8 @@ export function initBridge(show: string | null): UiPatch {
   if (u === 'off') up.mode = 'off';
   if (u === 'failed') up.outcome = 'failed';
   if (u === 'latest') up.outcome = 'up_to_date';
+  const q = new URLSearchParams(location.search);
+  report = { canSend: q.get('report') !== 'off', fail: q.get('report') === 'fail', crashMode: 'ask', crash: q.get('crash') === '1' || show === 'crash' };
   return uiPatch;
 }
 export function listen(event: string, cb: Handler): () => void {
@@ -135,6 +139,43 @@ async function run(cmd: string, a: Record<string, any>): Promise<unknown> {
     }
     case 'restart_now': up = { ...up, waiting: true }; emit('update', { ...up }); return { ...up };
     case 'set_settings': st.settings = a.settings as Settings; push(); return;
+    case 'report_info': return { can_send: report.canSend, crash_mode: report.crashMode };
+    case 'set_crash_mode': report.crashMode = a.mode; return { can_send: report.canSend, crash_mode: report.crashMode };
+    case 'report_diagnostics': return DIAGNOSTICS;
+    case 'send_report': {
+      await wait(900);
+      if (!report.canSend) return Promise.reject({ kind: 'not_set_up' });
+      if (report.fail) return Promise.reject({ kind: 'no_connection' });
+      return 'k7q2m9xa';
+    }
+    case 'crash_question': return report.crash && report.crashMode === 'ask' && report.canSend ? { fatal: true, text: CRASH } : null;
+    case 'answer_crash': { await wait(600); const sent = a.send ? ['p4n1c0ab'] : []; report.crash = false; return sent; }
+    case 'record_ui_error': return;
   }
   return fail({ kind: 'other', detail: `unknown command ${cmd}` });
 }
+
+// Made-up diagnostics and crash record, in the shape the app writes them.
+const LOG = [
+  '2026-12-13T09:58:02Z INFO Dirt Town Sync 0.1.7 started (release build, Windows 11 24H2 (build 26100.4061))',
+  '2026-12-13T09:58:02Z INFO engine started: 1 crews, 4 worlds; Dirt Town 0.2.0 found, Steam build 21034817',
+  '2026-12-13T09:58:03Z INFO crew <id>: connected (Cloudflare)',
+  '2026-12-13T09:58:04Z INFO crew check: 1 of 1 crews reachable; 3 shared worlds; 0 waiting for the game, 0 can\'t be placed',
+  '2026-12-13T10:12:40Z INFO game started',
+  '2026-12-13T10:13:05Z INFO game loaded flower_hill.2.save at tick 412800',
+  '2026-12-13T10:18:06Z INFO sent world <id> to crew <id>: tick 430800, 5120 KB',
+  '2026-12-13T11:02:51Z INFO game closed',
+  '2026-12-13T11:03:30Z INFO placed world <id> from crew <id> as valley.save (tick 98400)'
+];
+const DIAGNOSTICS = [
+  'Dirt Town Sync 0.1.7 (release build)', 'Windows 11 24H2 (build 26100.4061)', 'App language: English (follows Windows)',
+  'Game: found; Dirt Town 0.2.0; Steam build 21034817; game language German; running: no; update waiting in Steam: no; mods: 2',
+  'Crews: 1 (Cloudflare)', 'Crew members in all: 3; manager in 1; differences in game or mods: 0', 'Worlds: 4, 3 shared',
+  'Start with Windows: off', 'Share new games automatically: off', 'Updates: automatic', 'Crash reports: ask after a crash', '',
+  `Last ${LOG.length} lines of the app log:`, ...LOG
+].join('\n');
+const CRASH = [
+  'Crash p4n1c0ab, 2026-12-13 10:20:14 (in the app)', 'Dirt Town Sync 0.1.7 (release build), Windows 11 24H2 (build 26100.4061)',
+  'panic: called `Option::unwrap()` on a `None` value', '  at /dts/crates/core/src/engine.rs:1421:38', '  at dts_core::engine::Engine::catch_up_crew',
+  '  at dts_core::engine::Engine::catch_up', 'Last 4 lines of the app log:', ...LOG.slice(4, 8)
+].join('\n');

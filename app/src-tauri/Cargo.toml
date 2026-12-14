@@ -29,10 +29,15 @@ tauri-plugin-window-state = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-autostart = "2"
+# Reports: the same HTTP stack as the Cloudflare connector, no Sentry SDK.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "system-proxy"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 
 [target.'cfg(windows)'.dependencies]
 # Toast with a click callback (the notification plugin's desktop version has none).
 tauri-winrt-notification = "0.8"
+# Windows' version for reports.
+winreg = "0.55"
 
 [features]
 # Load the built UI from inside the app instead of the dev server (tauri build sets this too).

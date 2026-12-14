@@ -14,6 +14,8 @@
 #   DTS_KEY_FILE       Windows path of the private key        (default %USERPROFILE%\.tauri\dirttown-sync.key)
 #   DTS_TARGET         Windows path of the cargo target folder (default <repo>\target-release)
 #   DTS_VERIFY_PUBKEY  public key content to check the signature against (dry run only)
+#   DTS_SENTRY_DSN     where reports go (default: the content of the untracked eng/sentry.dsn); required for a
+#                      release, never printed
 set -euo pipefail
 
 REPO_SLUG="glia-org/dirttownsync"
@@ -63,6 +65,19 @@ if [ "$DRY" = 0 ]; then
   ! git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null || die "tag v$VERSION exists already"
 fi
 
+# Where reports go (docs/design.md, "Reports"): the Sentry DSN, compiled into the app. Checked, never printed.
+DSN_FILE="$ROOT/eng/sentry.dsn"
+if [ -z "${DTS_SENTRY_DSN:-}" ] && [ -f "$DSN_FILE" ]; then DTS_SENTRY_DSN="$(tr -d '\r\n' < "$DSN_FILE")"; fi
+if [ -n "${DTS_SENTRY_DSN:-}" ]; then
+  case "$DTS_SENTRY_DSN" in https://*@*.sentry.io/*) ;; *) die "the Sentry DSN (DTS_SENTRY_DSN or eng/sentry.dsn) is not an https://<key>@<host>.sentry.io/<project> address" ;; esac
+  # PRIVACY.md promises Sentry's EU data region, whose hosts are *.de.sentry.io
+  case "$DTS_SENTRY_DSN" in *.de.sentry.io/*) ;; *) die "the Sentry DSN is not in Sentry's EU data region (*.de.sentry.io), which PRIVACY.md promises" ;; esac
+elif [ "$DRY" = 0 ]; then
+  die "the Sentry DSN is missing: put it in eng/sentry.dsn (untracked) or DTS_SENTRY_DSN; without it the release can't send reports"
+else
+  echo "release.sh: dry run without a Sentry DSN; this build can't send reports" >&2
+fi
+
 CONF_VERSION="$(conf_get '["version"]')"
 CARGO_VERSION="$(python3 - <<'EOF'
 import re
@@ -87,7 +102,17 @@ echo "== installer (signed)"
 export CARGO_TARGET_DIR="$TARGET_WIN"
 export TAURI_SIGNING_PRIVATE_KEY="$KEY_WIN"        # a path; the Tauri CLI reads the file itself
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""       # the key has no password
-export WSLENV="CARGO_TARGET_DIR:TAURI_SIGNING_PRIVATE_KEY:TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
+# No path of this PC in the app: the user folder in source and dependency paths (panic locations) becomes ~,
+# /cargo or /dts, and the PDB is named without its folder. The last matching prefix wins, so the widest comes first.
+# C code built by dependencies (aws-lc-sys, under rustls) names its files in assertions: MSVC's /d1trimfile cuts the
+# user folder off, in its long and its 8.3 spelling (cl.exe gets both).
+US=$'\x1f'
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${WIN_HOME_WIN}=~${US}--remap-path-prefix=${WIN_HOME_WIN}\\.cargo=/cargo${US}--remap-path-prefix=${WROOT}=/dts${US}-Clink-arg=/PDBALTPATH:%_PDB%"
+WIN_HOME_SHORT="$(cmd.exe /c 'for %I in ("%USERPROFILE%") do @echo %~sI' 2>/dev/null | tr -d '\r')"
+case "$WIN_HOME_WIN$WIN_HOME_SHORT" in *" "*) die "the user folder has a space; CFLAGS can't carry it (cc splits on spaces)" ;; esac
+export CFLAGS="/d1trimfile:${WIN_HOME_WIN}\\ /d1trimfile:${WIN_HOME_SHORT}\\"
+export WSLENV="CARGO_TARGET_DIR:TAURI_SIGNING_PRIVATE_KEY:TAURI_SIGNING_PRIVATE_KEY_PASSWORD:CARGO_ENCODED_RUSTFLAGS:CFLAGS"
+if [ -n "${DTS_SENTRY_DSN:-}" ]; then export DTS_SENTRY_DSN; WSLENV="$WSLENV:DTS_SENTRY_DSN"; fi
 OVERRIDE=""
 if [ "$DRY" = 1 ]; then
   # a made-up version, and the throwaway public key, for a build that is only checked and thrown away
@@ -108,6 +133,19 @@ BUNDLE="$TARGET_WSL/release/bundle/nsis"
 BUILT="$BUNDLE/Dirt Town Sync_${VERSION}_x64-setup.exe"
 [ -f "$BUILT" ] || die "the installer was not built: $BUILT"
 [ -f "$BUILT.sig" ] || die "the installer has no signature file (createUpdaterArtifacts and the signing key must be set): $BUILT.sig"
+
+echo "== check: no path of this PC in the app, and the report address in it"
+EXE="$TARGET_WSL/release/dirttown-sync.exe"
+python3 - "$EXE" "$WIN_HOME_WIN" <<'EOF' || die "the app holds a path under the user folder (see the remap flags above)"
+import sys
+data = open(sys.argv[1], "rb").read().lower()
+home = sys.argv[2].lower()
+needles = [home, home.replace("\\", "/")]
+sys.exit(1 if any(n.encode() in data or n.encode("utf-16-le") in data for n in needles) else 0)
+EOF
+if [ -n "${DTS_SENTRY_DSN:-}" ]; then
+  grep -a -q -F -- "$DTS_SENTRY_DSN" "$EXE" || die "the Sentry DSN did not reach the app"
+fi
 
 # ---------------------------------------------------------------------------------------------- artifacts
 OUT="$TARGET_WSL/out/$VERSION"

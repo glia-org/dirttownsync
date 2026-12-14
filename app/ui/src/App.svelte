@@ -11,6 +11,7 @@
   import Fork from './components/Fork.svelte';
   import First from './components/First.svelte';
   import Dialogs from './components/Dialogs.svelte';
+  import Reports from './components/Reports.svelte';
   import ToastView from './components/ToastView.svelte';
   import { noCrew } from './lib/store.svelte';
 
@@ -43,6 +44,7 @@
       </main>
     </div>
     <Dialogs />
+    <Reports />
     <ToastView />
   </div>
 {/if}

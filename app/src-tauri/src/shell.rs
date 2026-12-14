@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dts_api::{AppState, Backend, EventSink, Language, Notice, Progress, WorldState, EVENT_NOTICE, EVENT_PROGRESS, EVENT_STATE};
+use dts_core::applog;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder, Wry};
@@ -15,10 +16,46 @@ use crate::commands::{self, BackendState};
 /// Pushes the backend's events to the window and keeps the tray menu's one-line status current.
 struct TauriSink {
     app: AppHandle,
-    tray_texts: Mutex<Option<(MenuItem<Wry>, MenuItem<Wry>, MenuItem<Wry>)>>,
+    tray_texts: Mutex<Option<TrayTexts>>,
     /// The tray's "restart and update" entry and tooltip, and the language they are written in.
     update_tray: Mutex<Option<UpdateTray>>,
     de: AtomicBool,
+}
+
+struct TrayTexts {
+    status: MenuItem<Wry>,
+    open: MenuItem<Wry>,
+    report: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+fn open_text(de: bool) -> &'static str {
+    if de { "Dirt Town Sync öffnen" } else { "Open Dirt Town Sync" }
+}
+fn report_text(de: bool) -> &'static str {
+    if de { "Problem oder Idee melden…" } else { "Report a problem or idea…" }
+}
+fn quit_text(de: bool) -> &'static str {
+    if de { "Beenden (Teilen stoppt)" } else { "Quit (stops sharing)" }
+}
+
+/// Sent to the window when the player picks "Report a problem or idea…" in the tray.
+const EVENT_OPEN_REPORT: &str = "open-report";
+
+/// Names this PC has seen go into the log's masking: Steam names, world names the players gave, the account number.
+fn note_names(state: &AppState) {
+    applog::note_name(&state.me);
+    for c in &state.crews {
+        for m in &c.members {
+            applog::note_name(&m.name);
+        }
+    }
+    for w in state.worlds.iter().filter(|w| !w.name_is_suggested) {
+        applog::note_world(&w.name);
+    }
+    if let Some(a) = &state.game.account_id {
+        applog::note_account(a);
+    }
 }
 
 struct UpdateTray {
@@ -101,11 +138,11 @@ pub fn notify_update_ready(app: &AppHandle, version: &str) {
             .show();
         match shown {
             Ok(()) => return,
-            Err(e) => eprintln!("update toast failed, using the plain notification: {e}"),
+            Err(e) => applog::warn(&format!("update toast failed, using the plain notification: {e}")),
         }
     }
     if let Err(e) = app.notification().builder().title(title).body(body).show() {
-        eprintln!("update notification failed: {e}");
+        applog::warn(&format!("update notification failed: {e}"));
     }
 }
 
@@ -128,14 +165,16 @@ fn installed_build() -> bool {
 
 impl EventSink for TauriSink {
     fn state(&self, state: &AppState) {
+        note_names(state);
         let _ = self.app.emit(EVENT_STATE, state);
         let guard = self.tray_texts.lock().unwrap();
-        if let Some((status, open, quit)) = guard.as_ref() {
+        if let Some(t) = guard.as_ref() {
             let de = state.settings.language.unwrap_or(state.language) == Language::De;
             let changed = self.de.swap(de, Ordering::Relaxed) != de;
-            let _ = status.set_text(status_line(state, de));
-            let _ = open.set_text(if de { "Dirt Town Sync öffnen" } else { "Open Dirt Town Sync" });
-            let _ = quit.set_text(if de { "Beenden (Teilen stoppt)" } else { "Quit (stops sharing)" });
+            let _ = t.status.set_text(status_line(state, de));
+            let _ = t.open.set_text(open_text(de));
+            let _ = t.report.set_text(report_text(de));
+            let _ = t.quit.set_text(quit_text(de));
             if changed {
                 drop(guard);
                 self.apply_update_tray();
@@ -224,11 +263,16 @@ fn lock_data_dir(dir: &PathBuf) -> Option<std::fs::File> {
 }
 
 pub fn run() {
+    // The app log and crash records, before anything else can go wrong.
+    let data_dir = dts_core::local::default_data_dir();
+    applog::init(&data_dir);
+    crate::reports::install_panic_hook(data_dir.clone());
     let custom_dir = data_dir_override();
     let _lock = match &custom_dir {
         Some(dir) => match lock_data_dir(dir) {
             Some(f) => Some(f),
             None => {
+                applog::info("not started: already running with this data folder");
                 eprintln!("Dirt Town Sync is already running with this data folder.");
                 return;
             }
@@ -254,8 +298,10 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![crate::autostart::AUTOSTART_ARG])))
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
+            let info = crate::reports::app_info();
+            applog::info(&format!("Dirt Town Sync {} started ({} build, {})", info.version, info.build, info.os));
             let sink = Arc::new(TauriSink { app: handle.clone(), tray_texts: Mutex::new(None), update_tray: Mutex::new(None), de: AtomicBool::new(false) });
             app.manage(sink.clone());
 
@@ -267,7 +313,16 @@ pub fn run() {
                     .map_err(|e| format!("Dirt Town Sync could not start: {e}"))?
             };
             let initial = tauri::async_runtime::block_on(backend.get_state());
+            note_names(&initial);
             app.manage(BackendState(backend.clone()));
+
+            // Reports: crash records from earlier runs go now with "Always send"; "Ask" waits for the window.
+            let reports = crate::reports::Reports::new(data_dir.clone(), crate::reports::Reports::app_endpoint());
+            app.manage(reports.clone());
+            let can_report = reports.info().can_send;
+            if reports.start_action() == crate::reports::OnStart::Send {
+                tauri::async_runtime::spawn(async move { reports.send_waiting().await });
+            }
 
             // Updates: a version downloaded earlier is installed here, before the window opens.
             let update_ctl = crate::updates::UpdateCtl::new(handle.clone(), dts_core::local::default_data_dir());
@@ -282,15 +337,17 @@ pub fn run() {
             // Tray: status line, open, quit.
             let de = initial.settings.language.unwrap_or(initial.language) == Language::De;
             let status = MenuItem::with_id(app, "status", status_line(&initial, de), false, None::<&str>)?;
-            let open = MenuItem::with_id(app, "open", if de { "Dirt Town Sync öffnen" } else { "Open Dirt Town Sync" }, true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", if de { "Beenden (Teilen stoppt)" } else { "Quit (stops sharing)" }, true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", open_text(de), true, None::<&str>)?;
+            // Greyed in a build that can't send; Settings says why.
+            let report = MenuItem::with_id(app, "report", report_text(de), can_report, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", quit_text(de), true, None::<&str>)?;
             let sep1 = PredefinedMenuItem::separator(app)?;
             let sep2 = PredefinedMenuItem::separator(app)?;
             let update_item = MenuItem::with_id(app, "update", "", true, None::<&str>)?;
             let update_sep = PredefinedMenuItem::separator(app)?;
             sink.de.store(de, Ordering::Relaxed);
-            let menu = Menu::with_items(app, &[&status, &sep1, &open, &sep2, &quit])?;
-            *sink.tray_texts.lock().unwrap() = Some((status, open, quit));
+            let menu = Menu::with_items(app, &[&status, &sep1, &open, &report, &sep2, &quit])?;
+            *sink.tray_texts.lock().unwrap() = Some(TrayTexts { status, open, report, quit });
             let tray = TrayIconBuilder::with_id("main")
                 .icon(tauri::include_image!("icons/tray.png"))
                 .tooltip("Dirt Town Sync")
@@ -298,6 +355,10 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "open" => show_main(app),
+                    "report" => {
+                        show_main(app);
+                        let _ = app.emit(EVENT_OPEN_REPORT, ());
+                    }
                     "update" => {
                         let app = app.clone();
                         tauri::async_runtime::spawn(async move {
@@ -399,6 +460,13 @@ pub fn run() {
             crate::updates::set_update_mode,
             crate::updates::check_updates_now,
             crate::updates::restart_now,
+            crate::reports::report_info,
+            crate::reports::set_crash_mode,
+            crate::reports::report_diagnostics,
+            crate::reports::send_report,
+            crate::reports::crash_question,
+            crate::reports::answer_crash,
+            crate::reports::record_ui_error,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Dirt Town Sync");

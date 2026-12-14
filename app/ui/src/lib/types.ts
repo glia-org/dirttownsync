@@ -60,6 +60,14 @@ export type UpdateMode = 'automatic' | 'tell_me' | 'off';
 export interface UpdateStatus {
   mode: UpdateMode; version: string; ready: string | null; checking: boolean; waiting: boolean; outcome: 'up_to_date' | 'ready' | 'failed' | null;
 }
+export type CrashMode = 'ask' | 'always' | 'never';
+export type ReportKind = 'problem' | 'idea';
+/** Reports and crash reports (not part of the backend contract): see src-tauri/src/reports.rs. */
+export interface ReportInfo { can_send: boolean; crash_mode: CrashMode }
+export interface CrashQuestion { fatal: boolean; text: string }
+export type SendError =
+  | { kind: 'not_set_up' } | { kind: 'no_connection' } | { kind: 'no_answer' }
+  | { kind: 'busy'; status: number } | { kind: 'refused'; status: number };
 export interface Settings { start_with_system: boolean; share_new_automatically: boolean; language: Language | null }
 
 export type NoticeKind =

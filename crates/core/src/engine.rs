@@ -5,6 +5,7 @@
 //! saves folder, uploads, claims and their renewal) and the poller (`Timings::poll`: catch
 //! up with every crew). Tests call [`Engine::step`] and [`Engine::catch_up`] directly.
 
+use crate::applog;
 use crate::folder::FolderConnector;
 use crate::game::header::{parse_header, read_header, SaveHeader};
 use crate::game::log::{parse_line, LogEvent, LogTail, Session};
@@ -307,7 +308,7 @@ impl Inner {
     }
     fn save_worlds(&self) {
         if let Err(e) = self.local.save_worlds(&self.worlds) {
-            eprintln!("dts-core: could not write worlds.json: {e}");
+            applog::error(&format!("could not write worlds.json: {e}"));
         }
     }
     fn world_idx(&self, world: &str) -> Option<usize> {
@@ -485,6 +486,8 @@ pub struct Engine {
     running: AtomicBool,
     /// Wakes the poller for an immediate round.
     poke: tokio::sync::Notify,
+    /// The last crew check's summary in the app log (written again only when it changes).
+    check_summary: StdMutex<String>,
 }
 
 impl Engine {
@@ -547,6 +550,7 @@ impl Engine {
             visible: AtomicBool::new(false),
             running: AtomicBool::new(false),
             poke: tokio::sync::Notify::new(),
+            check_summary: StdMutex::new(String::new()),
         });
         {
             let mut g = e.inner.lock().await;
@@ -555,6 +559,13 @@ impl Engine {
                 e.connect(&mut g, &id).await;
             }
             e.refresh_game(&mut g);
+            let build = g.game.manifest.build.map(|b| b.to_string()).unwrap_or_else(|| "not known".into());
+            let game = match (&g.game.paths, g.game.session.version.as_ref()) {
+                (Some(_), Some(v)) => format!("Dirt Town {v} found, Steam build {build}"),
+                (Some(_), None) => format!("Dirt Town found, Steam build {build}"),
+                (None, _) => "Dirt Town not found".to_string(),
+            };
+            applog::info(&format!("engine started: {} crews, {} worlds; {game}", g.crews.len(), g.worlds.len()));
             e.publish(&mut g);
         }
         Ok(e)
@@ -635,6 +646,7 @@ impl Engine {
                 let c = g.crews.get_mut(crew).unwrap();
                 c.store = Some(store);
                 c.status = CrewStatus::Ok;
+                applog::info(&format!("crew {crew}: connected ({:?})", address.kind));
                 true
             }
             Err(ActionError::Store(e)) => {
@@ -650,6 +662,7 @@ impl Engine {
         match e {
             StoreError::Removed => {
                 if c.status != CrewStatus::Removed {
+                    applog::warn(&format!("crew {crew}: this PC was removed from the crew"));
                     c.status = CrewStatus::Removed;
                     c.store = None;
                     g.push_notice(NoticeKind::Removed { crew: crew.to_string() }, &*self.sink);
@@ -657,12 +670,18 @@ impl Engine {
             }
             StoreError::LinkRenewed => {
                 if c.status != CrewStatus::LinkRenewed {
+                    applog::warn(&format!("crew {crew}: the invite link was renewed; this PC must join again"));
                     c.status = CrewStatus::LinkRenewed;
                     c.store = None;
                     g.push_notice(NoticeKind::LinkRenewed { crew: crew.to_string() }, &*self.sink);
                 }
             }
-            _ => c.status = CrewStatus::Offline,
+            e => {
+                if c.status != CrewStatus::Offline {
+                    applog::warn(&format!("crew {crew}: storage not reachable ({e})"));
+                }
+                c.status = CrewStatus::Offline
+            }
         }
     }
 
@@ -702,6 +721,7 @@ impl Engine {
             g.game.running = running;
             self.running.store(running, Ordering::SeqCst);
             self.poke.notify_one();
+            applog::info(if running { "game started" } else { "game closed" });
             if running {
                 started = true;
             } else {
@@ -719,8 +739,11 @@ impl Engine {
             for line in r.lines {
                 if let Some(ev) = parse_line(&line) {
                     g.game.session.apply(&ev);
-                    if matches!(ev, LogEvent::Loaded { .. }) {
+                    if let LogEvent::Loaded { slot, tick } = &ev {
                         g.loads += 1;
+                        if primed {
+                            applog::info(&format!("game loaded {slot} at tick {tick}"));
+                        }
                     }
                     if primed {
                         live.push(ev);
@@ -1078,17 +1101,22 @@ impl Engine {
             let r = Self::upload_run(&job).await;
             let mut g = self.inner.lock().await;
             let (world, sha) = (job.world.clone(), job.sha.clone());
+            let (crew_id, tick, size) = (job.crew.clone(), job.tick, job.bytes.len());
             match self.upload_finish(&mut g, job, r) {
                 Ok(()) => {
+                    applog::info(&format!("sent world {world} to crew {crew_id}: tick {tick}, {} KB", size / 1024));
                     g.send_failed.remove(&world);
                 }
                 // A problem of this save (too large, refused), not of the crew: the crew stays
                 // reachable for every other world, and this save isn't sent again unchanged.
                 Err(e) if world_problem(&e) => {
-                    eprintln!("dts-core: the crew's storage refused world {world}: {e}");
+                    applog::error(&format!("the crew's storage refused world {world}: {e}"));
                     g.send_failed.insert(world, sha);
                 }
-                Err(e) => self.store_failed(&mut g, &crew, e),
+                Err(e) => {
+                    applog::warn(&format!("could not send world {world}: {e}"));
+                    self.store_failed(&mut g, &crew, e)
+                }
             }
             self.publish(&mut g);
         }
@@ -1346,7 +1374,25 @@ impl Engine {
         self.upload_changed().await;
         let mut g = self.inner.lock().await;
         self.update_claim(&mut g).await;
+        self.log_check_summary(&g);
         self.publish(&mut g);
+    }
+
+    /// One line per crew check in the app log, written only when it differs from the last one.
+    fn log_check_summary(&self, g: &Inner) {
+        let ok = g.crews.values().filter(|c| c.status == CrewStatus::Ok).count();
+        let shared = g.worlds.iter().filter(|w| w.crew.is_some()).count();
+        let waiting = g.pending.values().filter(|p| matches!(p, Pending::Waiting { .. })).count();
+        let cant = g.pending.values().filter(|p| matches!(p, Pending::CantPlace { .. })).count();
+        let line = format!(
+            "crew check: {ok} of {} crews reachable; {shared} shared worlds; {waiting} waiting for the game, {cant} can't be placed",
+            g.crews.len()
+        );
+        let mut last = self.check_summary.lock().unwrap();
+        if *last != line {
+            applog::info(&line);
+            *last = line;
+        }
     }
 
     /// Reads what is new in the crew's storage. Returns the worlds to place afterwards (`None`:
@@ -1520,7 +1566,7 @@ impl Engine {
                         c.upgrade_at = None;
                     }
                 }
-                Err(e) => eprintln!("dts-core: could not upgrade the storage of crew {id}: {e}"),
+                Err(e) => applog::error(&format!("could not upgrade the storage of crew {id}: {e}")),
             }
         }
     }
@@ -1644,6 +1690,10 @@ impl Engine {
             return None; // removed in the game; place again only when something newer arrives
         }
         if let Err(needs_update) = self.check_placeable(g, &head, &w.site) {
+            if !matches!(g.pending.get(world), Some(Pending::CantPlace { .. })) {
+                let why = if needs_update { "this PC's game is older" } else { "the save can't be read here" };
+                applog::warn(&format!("world {world}: the crew's newest version can't be placed: {why}"));
+            }
             g.pending.insert(world.to_string(), Pending::CantPlace { from: head.player.clone(), needs_update });
             return None;
         }
@@ -1685,15 +1735,20 @@ impl Engine {
             Ok(b) => b,
             // The version's save is missing: a problem of this version, not of the crew.
             Err(e) if world_problem(&e) => {
+                applog::warn(&format!("world {world}: the crew's newest save is missing ({e})"));
                 g.pending.insert(world.clone(), Pending::CantPlace { from: head.player.clone(), needs_update: false });
                 return;
             }
-            Err(e) => return self.store_failed(g, &crew, e),
+            Err(e) => {
+                applog::warn(&format!("could not download world {world}: {e}"));
+                return self.store_failed(g, &crew, e);
+            }
         };
         // The game went on while the save travelled (the player may have loaded this very
         // world): read its state again before deciding to write.
         self.refresh_game(g);
         if sha256_hex(&bytes) != head.sha256 || parse_header(&bytes).is_none() {
+            applog::warn(&format!("world {world}: the downloaded save doesn't match its version"));
             g.pending.insert(world.clone(), Pending::CantPlace { from: head.player.clone(), needs_update: false });
             return;
         }
@@ -1716,7 +1771,7 @@ impl Engine {
             return;
         }
         if let Err(e) = place_file(&paths.saves(), &target, &bytes, overwrite) {
-            eprintln!("dts-core: could not place {target}: {e}");
+            applog::error(&format!("could not place {target}: {e}"));
             return;
         }
         let meta = std::fs::metadata(paths.saves().join(&target)).ok();
@@ -1740,13 +1795,14 @@ impl Engine {
                     lw.gone_slots.push(old);
                 }
             }
-            lw.slot = Some(target);
+            lw.slot = Some(target.clone());
             lw.slot_created_by_app = true;
         }
         lw.last_sha256 = head.sha256.clone();
         lw.last_version = Some(main);
         g.pending.remove(&world);
         g.save_worlds();
+        applog::info(&format!("placed world {world} from crew {crew} as {target} (tick {})", head.tick));
         if arrived && head.device != g.device {
             g.push_notice(NoticeKind::WorldArrived { world, from: head.player.clone() }, &*self.sink);
         }
@@ -2143,6 +2199,7 @@ impl Engine {
 
     async fn add_crew(&self, g: &mut Inner, conn: Connected) -> Result<(), ActionError> {
         let id = conn.address.crew.clone();
+        applog::info(&format!("crew {id}: added on this PC ({:?}, {})", conn.address.kind, if conn.address.created_by_me { "created here" } else { "joined" }));
         self.cfg.secrets.set(&secret_account(&id, conn.address.kind), &conn.secret).map_err(ActionError::Other)?;
         let record = CrewRecord { address: conn.address, joined_at: fmt_time(now()) };
         g.local.save_crew(&record).map_err(|e| ActionError::Other(e.to_string()))?;
@@ -2440,6 +2497,7 @@ impl Backend for Engine {
         }
         g.local.delete_crew(crew);
         g.crews.remove(crew);
+        applog::info(&format!("crew {crew}: left ({})", if removed { "removed from the storage" } else { "storage not reachable" }));
         let mut left = Vec::new();
         for w in g.worlds.iter_mut().filter(|w| w.crew.as_deref() == Some(crew)) {
             w.crew = None;

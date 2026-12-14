@@ -1,6 +1,7 @@
 //! Dirt Town Sync engine: game reader (spec §4), local state and slots (§3, §6.6–6.8), sync
 //! rules (§6) and the folder crew store (amendments). No UI.
 
+pub mod applog;
 pub mod engine;
 pub mod folder;
 pub mod game;

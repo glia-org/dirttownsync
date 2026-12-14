@@ -34,7 +34,7 @@ pub fn apply(app: &AppHandle, want: bool) {
         None => return,
     };
     if let Err(e) = res {
-        eprintln!("start with Windows: could not update the registration: {e}");
+        dts_core::applog::warn(&format!("start with Windows: could not update the registration: {e}"));
     }
 }
 
