@@ -64,6 +64,8 @@ export const ui = $state({
   /** The report being written: kept for the session when the dialog is closed. */
   report: { kind: 'problem' as ReportKind, text: '', contact: '', include: true, diagnostics: '', busy: false, sent: '', error: '' },
   crashBusy: false,
+  /** The IDs of a crash report just sent, shown in the question's dialog until it is closed. */
+  crashSent: null as string[] | null,
   create: {
     step: 'where', store: 'cf' as StoreChoice, token: '', name: '', folder: '', busy: false, error: '', errorToken: false, failedStep: '',
     progressStep: '', progress: 0, link: '', share: {} as Record<string, boolean>, useFolder: false
@@ -236,8 +238,10 @@ export function selectWorld(id: string) {
   ui.page = useSplit() ? 'home' : 'detail';
 }
 export function back() {
-  if (ui.dialog?.kind === 'update_ready') laterUpdate();
+  if (ui.dialog?.kind === 'update_ready' && !ui.update?.waiting) laterUpdate();
   else if (ui.dialog?.kind === 'privacy' && ui.dialog.back) ui.dialog = ui.dialog.back;
+  else if (ui.dialog?.kind === 'report' && ui.report.busy) return;
+  else if (ui.dialog?.kind === 'crash' && ui.crashSent) { ui.dialog = null; ui.crashSent = null; }
   else if (ui.dialog) ui.dialog = null;
   else if (ui.rename) ui.rename = false;
   else if (ui.toast) ui.toast = null;
@@ -460,7 +464,7 @@ export function openPrivacy() {
 export function sendErrorText(e: unknown): string {
   const err = (typeof e === 'object' && e !== null && 'kind' in e ? e : { kind: 'no_connection' }) as SendError;
   switch (err.kind) {
-    case 'not_set_up': return t('Reporting isn’t set up in this build. Copy the diagnostics and send them to whoever gave you Dirt Town Sync.');
+    case 'not_set_up': return t('Reporting isn’t set up in this build. Copy the report and send it to whoever gave you Dirt Town Sync.');
     case 'no_answer': return t('The report service didn’t answer in time. Try again in a few minutes.');
     case 'busy': return t('The report service is busy right now (answer {s}). Try again in a few minutes.', { s: err.status });
     case 'refused': return t('The report service didn’t accept the report (answer {s}).', { s: err.status });
@@ -485,13 +489,22 @@ export async function copyDiagnostics() {
   toast(t('Diagnostics copied. Paste them into your message.'));
 }
 
+/** Report, contact and diagnostics on the clipboard, for a build that can't send or a report that didn't go. */
+export async function copyReport() {
+  const r = ui.report;
+  const diag = r.include ? (r.diagnostics || (await api.reportDiagnostics().catch(() => ''))) : '';
+  const text = [r.kind === 'problem' ? 'Problem' : 'Idea', r.text.trim(), r.contact.trim() && `Contact: ${r.contact.trim()}`, diag].filter(Boolean).join('\n\n');
+  try { await navigator.clipboard.writeText(text); } catch { /* clipboard may be refused outside the app */ }
+  toast(t('Report copied. Paste it into your message.'));
+}
+
 export async function answerCrash(send: boolean) {
   if (ui.crashBusy) return;
   ui.crashBusy = true;
   try {
     const sent = await api.answerCrash(send);
-    ui.dialog = null;
-    if (send) toast(sent.length ? t('Crash report sent. Thank you. Report {id}.', { id: sent.join(', ') }) : t('Crash report sent. Thank you.'));
+    if (send && sent.length) ui.crashSent = sent;
+    else { ui.dialog = null; if (send) toast(t('Crash report sent. Thank you.')); }
   } catch (e) {
     ui.dialog = null;
     toast(t('The crash report wasn’t sent: {why} It stays on this PC, and the app asks again at the next start.', { why: sendErrorText(e) }), { error: true });

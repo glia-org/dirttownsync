@@ -77,18 +77,18 @@
   {#if rep}
   <div class="section" id="reports"><h3>{t('Reports')}</h3>
     <div class="setrow" class:off={!rep.can_send}><Icon name="report" /><div class="grow"><b>{t('Report a problem or idea')}</b>
-      <div class="desc">{rep.can_send ? t('Nothing is sent to the maintainer unless you send a report or allow crash reports.') : t('Reporting isn’t set up in this build. Copy the diagnostics and send them to whoever gave you Dirt Town Sync.')}</div></div>
+      <div class="desc">{rep.can_send ? t('Tell the person who makes Dirt Town Sync about a problem or an idea. Nothing is sent unless you press Send.') : t('Reporting isn’t set up in this build. Copy the report and send it to whoever gave you Dirt Town Sync.')}</div></div>
       {#if !rep.can_send}<button class="btn" onclick={copyDiagnostics}>{t('Copy diagnostics')}</button>{/if}
       <button class="btn" disabled={!rep.can_send} onclick={openReport}>{t('Report…')}</button></div>
     <div class="setrow"><Icon name="bug" /><div class="grow"><b>{t('Crash reports')}</b><div class="desc">{crashLine}</div></div>
-      <select class="langsel" aria-label={t('Crash reports')} value={rep.crash_mode} onchange={(e) => setCrashMode(e.currentTarget.value as CrashMode)}>
+      <select class="langsel" aria-label={t('Crash reports')} disabled={!rep.can_send} value={rep.crash_mode} onchange={(e) => setCrashMode(e.currentTarget.value as CrashMode)}>
         <option value="ask">{t('Ask after a crash')}</option><option value="always">{t('Always send')}</option><option value="never">{t('Never')}</option></select></div>
     <div class="setrow"><Icon name="shield" /><div class="grow"><b>{t('Privacy')}</b><div class="desc">{t('What a report holds, who receives it and how to have it deleted.')}</div></div>
-      <button class="btn" onclick={openPrivacy}>{t('Read…')}</button></div></div>
+      <button class="btn" onclick={openPrivacy}>{t('Read')}</button></div></div>
   {/if}
   <div class="section"><h3>{t('About')}</h3><div class="setrow"><Icon name="info" /><div class="grow"><b>Dirt Town Sync {up?.version ?? ''}</b><div class="desc">{t('Not made by the makers of Dirt Town.')}</div></div></div></div>
 </div>
 
 <style>
-  .setrow.off > :global(svg), .setrow.off b { opacity: .55; }
+  .setrow.off > :global(svg) { opacity: .55; }
 </style>

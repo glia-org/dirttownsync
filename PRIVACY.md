@@ -2,19 +2,19 @@ Dirt Town Sync: privacy
 =======================
 
 Dirt Town Sync runs on your PC. It reads the game's log and save files, and it sends your crew's worlds only to the
-crew's own storage: a Cloudflare Worker in the account of the person who started the crew. It keeps its own log on
+crew's own storage, for example in the Cloudflare account of the person who started the crew. It keeps its own log on
 your PC.
 
-Nothing is sent to the maintainer unless you send a report or allow crash reports.
+Nothing is sent to the person who makes Dirt Town Sync unless you send a report or allow crash reports.
 
 A report you send
 -----------------
 
-When you press Send in "Report a problem or idea" (in Settings or the tray menu), Dirt Town Sync sends:
+When you press Send in “Report a problem or idea” (in Settings or the tray menu), Dirt Town Sync sends:
 
 - whether it is a problem or an idea, the text you wrote, and the contact you gave, if any;
 - Dirt Town Sync's version and your Windows version;
-- if "Include diagnostics" is ticked: the diagnostics the dialog shows you before you send. They say whether the game
+- if “Include diagnostics” is ticked: the diagnostics the dialog shows you before you send. They say whether the game
   was found, its version, Steam build and language, how many crews you are in and what storage they use, how many
   worlds you have and how many are shared, your settings, and the last 200 lines of Dirt Town Sync's own log.
 
@@ -22,7 +22,7 @@ A crash report, if you allow it
 -------------------------------
 
 If Dirt Town Sync crashes or runs into an error, it writes a crash record on your PC. At the next start it shows you
-the record and asks whether to send it ("Crash reports" in Settings: Ask after a crash, the default; Always send;
+the record and asks whether to send it (“Crash reports” in Settings: Ask after a crash, the default; Always send;
 Never). A crash report holds the error's message, where in Dirt Town Sync's code it happened, Dirt Town Sync's and
 Windows' versions, and the last 50 lines of its own log.
 
@@ -40,9 +40,9 @@ that address.
 Who receives it, and for how long
 ---------------------------------
 
-Reports go to Dirt Town Sync's maintainer, to find and fix problems and to decide what to build next. They are kept
+Reports go to the person who makes Dirt Town Sync, to find and fix problems and to decide what to build next. They are kept
 with Sentry (Functional Software, Inc., USA) in its EU data region (Frankfurt, Germany), and deleted there after at
-most 90 days. Nothing is sent without your say: pressing Send, or choosing "Always send" for crash reports. "Never"
+most 90 days. Nothing is sent without your say: pressing Send, or choosing “Always send” for crash reports. “Never”
 stops crash reports from then on.
 
 To get a copy of a report you sent, or to have it deleted, send a report from the app saying so and quote the report
@@ -52,7 +52,7 @@ Checking for a new version
 --------------------------
 
 Dirt Town Sync asks GitHub (GitHub, Inc., USA) for a newer version of itself at start and every 6 hours, and
-downloads it from there, unless "New versions" in Settings is Off. GitHub sees your internet address, as with any
+downloads it from there, unless “New versions” in Settings is Off. GitHub sees your internet address, as with any
 download; nothing else is sent.
 
 What stays on your PC

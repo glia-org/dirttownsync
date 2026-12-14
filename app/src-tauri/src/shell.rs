@@ -33,7 +33,7 @@ fn open_text(de: bool) -> &'static str {
     if de { "Dirt Town Sync öffnen" } else { "Open Dirt Town Sync" }
 }
 fn report_text(de: bool) -> &'static str {
-    if de { "Problem oder Idee melden…" } else { "Report a problem or idea…" }
+    if de { "Problem oder Idee melden …" } else { "Report a problem or idea…" }
 }
 fn quit_text(de: bool) -> &'static str {
     if de { "Beenden (Teilen stoppt)" } else { "Quit (stops sharing)" }

@@ -104,8 +104,8 @@
           <p class="muted">{t('Your own worlds stay private until you share them.')}</p>
         {:else if d.kind === 'update_ready'}
           <h2 id="dlg-title">{t('Dirt Town Sync {v} is ready', { v: d.version })}</h2>
-          <p>{t('Restart now to install it. Your worlds and crews stay as they are.')}</p>
-          {#if ui.update?.waiting}<p class="muted" aria-live="polite">{t('Waiting until the world is closed in the game…')}</p>{/if}
+          {#if ui.update?.waiting}<p aria-live="polite" class="wait"><span class="spin" aria-hidden="true"></span><span>{t('The app restarts as soon as your shared world is closed and nothing is being sent or received.')}</span></p>
+          {:else}<p>{t('Restart now to install it. Your worlds and crews stay as they are.')}</p>{/if}
         {/if}
       </div>
       <div class="dfoot">
@@ -116,8 +116,13 @@
           {:else if d.kind === 'takeover'}{t('Take over')}{:else if d.kind === 'fork_switch'}{t('Continue with this version')}{:else if d.kind === 'leave'}{t('Leave crew')}{:else if d.kind === 'update_ready'}{t('Restart now')}{:else}{t('Join crew')}{/if}
         </button>
         {/if}
-        <button class="btn" bind:this={later} onclick={() => (d.kind === 'update_ready' ? laterUpdate() : (ui.dialog = null))}>{d.kind === 'update_ready' ? t('Later') : t('Cancel')}</button>
+        <button class="btn" bind:this={later} onclick={() => (d.kind === 'update_ready' && !ui.update?.waiting ? laterUpdate() : (ui.dialog = null))}>{d.kind === 'update_ready' ? (ui.update?.waiting ? t('Close') : t('Later')) : t('Cancel')}</button>
       </div>
     </div>
   </div>
 {/if}
+
+<style>
+  .wait { display: flex; gap: .6em; align-items: flex-start; }
+  .wait .spin { flex: none; margin-top: .15em; }
+</style>
