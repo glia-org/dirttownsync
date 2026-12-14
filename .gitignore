@@ -7,3 +7,4 @@ app/src-tauri/gen/
 /backups/
 results/**/shots*/
 /app/shots/
+/eng/sentry.dsn
