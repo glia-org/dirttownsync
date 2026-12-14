@@ -80,14 +80,50 @@ pub fn set_update_ready(app: &AppHandle, ready: Option<String>) {
     sink.apply_update_tray();
 }
 
-/// Shows the Windows notification that a version is ready. The desktop plugin has no click action, so the
-/// notification only informs; the tray entry and the window's bar do the restart.
+/// Shows the Windows notification that a version is ready. In the installed app it is a toast of the app's own
+/// identifier, and a click opens the window and asks the UI to show the restart dialog (`update-clicked`).
+/// Anywhere else (dev and unpacked builds have no registered identifier) it is the plugin's plain notification,
+/// which only informs; the tray entry and the window's bar do the restart.
 pub fn notify_update_ready(app: &AppHandle, version: &str) {
     let de = app.try_state::<Arc<TauriSink>>().is_some_and(|s| s.de.load(Ordering::Relaxed));
     let (title, body) = update_notice_texts(version, de);
+    #[cfg(windows)]
+    if installed_build() {
+        let (h, v) = (app.clone(), version.to_string());
+        let shown = tauri_winrt_notification::Toast::new(&app.config().identifier)
+            .title(&title)
+            .text1(&body)
+            .on_activated(move |_| {
+                show_main(&h);
+                let _ = h.emit(EVENT_UPDATE_CLICKED, v.clone());
+                Ok(())
+            })
+            .show();
+        match shown {
+            Ok(()) => return,
+            Err(e) => eprintln!("update toast failed, using the plain notification: {e}"),
+        }
+    }
     if let Err(e) = app.notification().builder().title(title).body(body).show() {
         eprintln!("update notification failed: {e}");
     }
+}
+
+/// Sent to the window when the player clicks the "update ready" notification; the payload is the version.
+const EVENT_UPDATE_CLICKED: &str = "update-clicked";
+
+/// True when the app runs from an installation (the installer registers the app's identifier for toasts), the
+/// same test the notification plugin makes: not from cargo's `target/debug` or `target/release`.
+#[cfg(windows)]
+fn installed_build() -> bool {
+    if cfg!(debug_assertions) || tauri::is_dev() {
+        return false;
+    }
+    let sep = std::path::MAIN_SEPARATOR;
+    std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|p| p.display().to_string()))
+        .is_some_and(|d| !(d.ends_with(&format!("{sep}target{sep}debug")) || d.ends_with(&format!("{sep}target{sep}release"))))
 }
 
 impl EventSink for TauriSink {

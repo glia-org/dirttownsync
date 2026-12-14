@@ -171,6 +171,7 @@ export function scenario(show: string): { state: AppState; ui: UiPatch } {
     }
     case 'deleted-remove': s = baseState(); pick(s, ['w-sand', 'w-solo', 'w-gone', 'w-road']); w(s, 'w-road').state = { kind: 'up_to_date' }; ui.sel = 'w-gone'; ui.dialog = { kind: 'remove_world', world: 'w-gone' }; break;
     case 'settings': ui.page = 'settings'; break;
+    case 'update-ready-dialog': ui.dialog = { kind: 'update_ready', version: '0.2.0' }; break;
     case 'nogame': s = firstStart(s); s.game.found = false; s.game.version = null; s.game.account_id = null; s.game.saves_folder = null; s.worlds = []; break;
     case 'nogame-settings': s.game.found = false; s.game.version = null; s.game.account_id = null; s.game.saves_folder = null; ui.page = 'settings'; break;
     // a second manager: the invite link was made on another PC, so this one has none to show

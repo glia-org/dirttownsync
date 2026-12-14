@@ -16,7 +16,8 @@ export type Dialog =
   | { kind: 'takeover'; world: string }
   | { kind: 'fork_switch'; world: string }
   | { kind: 'leave'; crew: string }
-  | { kind: 'join'; link: string; preview: JoinPreview };
+  | { kind: 'join'; link: string; preview: JoinPreview }
+  | { kind: 'update_ready'; version: string };
 
 /** Bars the window makes itself after an action (spec §10.3). */
 export type Bar =
@@ -177,6 +178,8 @@ export async function init(patch?: Record<string, any>) {
   await listen<AppState>('state', applyState);
   ui.update = await api.getUpdateStatus().catch(() => null);
   await listen<UpdateStatus>('update', (u) => (ui.update = u));
+  // the player clicked the "update ready" notification
+  await listen<string>('update-clicked', (version) => { ui.dialog = { kind: 'update_ready', version }; });
   await listen<Notice>('notice', () => { /* notices arrive inside the state */ });
   await listen<Progress>('progress', (p) => {
     if (p.op !== 'create_crew') return;
@@ -214,7 +217,8 @@ export function selectWorld(id: string) {
   ui.page = useSplit() ? 'home' : 'detail';
 }
 export function back() {
-  if (ui.dialog) ui.dialog = null;
+  if (ui.dialog?.kind === 'update_ready') laterUpdate();
+  else if (ui.dialog) ui.dialog = null;
   else if (ui.rename) ui.rename = false;
   else if (ui.toast) ui.toast = null;
   else if (ui.page === 'detail' || ui.page === 'fork') ui.page = 'home';
@@ -239,9 +243,27 @@ export async function share(id: string, crewId?: string) {
 
 export function askDialog(d: Dialog) { ui.dialog = d; }
 
+/** "Later" in the update dialog: Settings, with the Updates section in view and its restart button focused. */
+export function laterUpdate() {
+  ui.dialog = null;
+  ui.page = 'settings';
+  // after the page has rendered and the dialog has given the focus back
+  setTimeout(() => {
+    const el = document.getElementById('update-restart') ?? document.getElementById('updates');
+    el?.scrollIntoView({ block: 'center' });
+    el?.focus({ preventScroll: true });
+  }, 60);
+}
+
 export async function confirmDialog() {
   const d = ui.dialog;
   if (!d) return;
+  if (d.kind === 'update_ready') {
+    // the dialog stays open while the restart waits for the game or a transfer
+    await restartNow();
+    if (!ui.update?.waiting && ui.dialog === d) ui.dialog = null;
+    return;
+  }
   ui.dialog = null;
   const app = ui.app!;
   switch (d.kind) {

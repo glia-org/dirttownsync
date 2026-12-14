@@ -1,13 +1,14 @@
 <script lang="ts">
   import { fmtDay, fmtPlay, gameJustNowRow, gameWords } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
-  import { confirmDialog, copyOf, ui, world } from '../lib/store.svelte';
+  import { confirmDialog, copyOf, laterUpdate, ui, world } from '../lib/store.svelte';
   import { capFirst, shortName } from '../lib/world';
 
   const d = $derived(ui.dialog);
   const app = $derived(ui.app!);
   const gw = $derived(gameWords(app));
   let ok: HTMLButtonElement | undefined = $state();
+  let later: HTMLButtonElement | undefined = $state();
   let box: HTMLElement | undefined = $state();
   // Focus: the dialog takes it when it opens, keeps it while it is open, and gives it back to whatever opened it.
   let opener: HTMLElement | null = null;
@@ -28,7 +29,7 @@
       queueMicrotask(() => back?.focus({ preventScroll: true }));
     }
   });
-  $effect(() => { if (d && ok) ok.focus({ preventScroll: true }); });
+  $effect(() => { const b = ok ?? later; if (d && b) b.focus({ preventScroll: true }); });
   const focusable = () => [...(box?.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') ?? [])];
   function onKey(e: KeyboardEvent) {
     if (e.key !== 'Tab' || !box) return;
@@ -100,15 +101,21 @@
             <div><b>{d.preview.crew_name}</b><div class="t-cap">{t('{c} members', { c: d.preview.members.length })} · {t('{c} worlds', { c: d.preview.worlds })}</div></div></div>
           <p>{t('The crew’s worlds arrive in your game, and your saves of them go back to the crew. You don’t need an account.')}</p>
           <p class="muted">{t('Your own worlds stay private until you share them.')}</p>
+        {:else if d.kind === 'update_ready'}
+          <h2 id="dlg-title">{t('Dirt Town Sync {v} is ready', { v: d.version })}</h2>
+          <p>{t('Restart now to install it. Your worlds and crews stay as they are.')}</p>
+          {#if ui.update?.waiting}<p class="muted" aria-live="polite">{t('Waiting until the world is closed in the game…')}</p>{/if}
         {/if}
       </div>
       <div class="dfoot">
+        {#if !(d.kind === 'update_ready' && ui.update?.waiting)}
         <button class="btn primary" class:danger={destructive} bind:this={ok} id="dlg-ok" onclick={confirmDialog}>
           {#if d.kind === 'restore'}{t('Add as new save')}{:else if d.kind === 'unshare'}{t('Stop sharing')}{:else if d.kind === 'remove_world'}{t('Remove from list')}{:else if d.kind === 'renew'}{t('Make a new link')}
           {:else if d.kind === 'remove'}{t('Remove')}{:else if d.kind === 'make_manager'}{t('Make manager')}{:else if d.kind === 'step_down'}{t('Step down')}
-          {:else if d.kind === 'takeover'}{t('Take over')}{:else if d.kind === 'fork_switch'}{t('Continue with this version')}{:else if d.kind === 'leave'}{t('Leave crew')}{:else}{t('Join crew')}{/if}
+          {:else if d.kind === 'takeover'}{t('Take over')}{:else if d.kind === 'fork_switch'}{t('Continue with this version')}{:else if d.kind === 'leave'}{t('Leave crew')}{:else if d.kind === 'update_ready'}{t('Restart now')}{:else}{t('Join crew')}{/if}
         </button>
-        <button class="btn" onclick={() => (ui.dialog = null)}>{t('Cancel')}</button>
+        {/if}
+        <button class="btn" bind:this={later} onclick={() => (d.kind === 'update_ready' ? laterUpdate() : (ui.dialog = null))}>{d.kind === 'update_ready' ? t('Later') : t('Cancel')}</button>
       </div>
     </div>
   </div>

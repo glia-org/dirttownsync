@@ -30,6 +30,10 @@ tauri-plugin-updater = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-autostart = "2"
 
+[target.'cfg(windows)'.dependencies]
+# Toast with a click callback (the notification plugin's desktop version has none).
+tauri-winrt-notification = "0.8"
+
 [features]
 # Load the built UI from inside the app instead of the dev server (tauri build sets this too).
 custom-protocol = ["tauri/custom-protocol"]

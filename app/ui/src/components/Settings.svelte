@@ -59,9 +59,9 @@
     <div class="setrow"><Icon name="invite" /><div class="grow"><b>{t('Join another crew')}</b><div class="field" style="margin-top:.4em"><input class="input" bind:value={ui.pasteLink} placeholder={t('Paste the invite link')} aria-label={t('Invite link')} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void startJoin(ui.pasteLink); } }} /><button class="btn" onclick={() => startJoin(ui.pasteLink)}>{t('Join…')}</button></div>{#if ui.joinError}<div class="err-text">{ui.joinError}</div>{/if}</div></div>
     <div class="setrow"><Icon name="plus" /><div class="grow"><b>{t('Create another crew')}</b></div><button class="btn" onclick={startCreate}>{t('Create a crew')}</button></div></div>
   {#if up}
-  <div class="section"><h3>{t('Updates')}</h3>
+  <div class="section" id="updates" tabindex="-1"><h3>{t('Updates')}</h3>
     <div class="setrow"><Icon name="renew" /><div class="grow"><b>{t('Check for updates')}</b><div class="desc" aria-live="polite">{updateLine}</div></div>
-      {#if up.ready && !up.waiting}<button class="btn primary" onclick={restartNow}>{t('Restart now')}</button>{/if}
+      {#if up.ready && !up.waiting}<button class="btn primary" id="update-restart" onclick={restartNow}>{t('Restart now')}</button>{/if}
       <button class="btn" disabled={up.checking} onclick={checkUpdatesNow}>{up.checking ? t('Checking…') : t('Check now')}</button></div>
     <div class="setrow"><Icon name="down" /><div class="grow"><b>{t('New versions')}</b><div class="desc">{modeLine}</div></div>
       <select class="langsel" aria-label={t('New versions')} value={up.mode} onchange={(e) => setUpdateMode(e.currentTarget.value as UpdateMode)}>
