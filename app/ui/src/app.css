@@ -50,6 +50,12 @@ body { font-family: var(--font); color: #17160f; }
 .navitem.on::before { content: ""; position: absolute; left: 0; top: 50%; height: 1.15em; margin-top: -.575em; width: 3px; border-radius: 2px; background: var(--accent); }
 .navitem svg { width: var(--ic-m); height: var(--ic-m); flex: none; }
 .navitem .cnt { margin-left: auto; font-size: .857em; color: var(--text3); font-weight: 400; }
+.navitem[aria-disabled='true'] { color: var(--text3); cursor: default; }
+.navitem[aria-disabled='true']:hover { background: none; }
+.navtip { display: none; position: absolute; left: .4em; right: .4em; bottom: calc(100% + 4px); z-index: 20; padding: .6em .8em; border-radius: 4px; background: var(--card2);
+  border: 1px solid var(--stroke); color: var(--text); font-size: .857em; line-height: 1.4; text-align: left; font-weight: 400; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.navitem:hover > .navtip, .navitem:focus-visible > .navtip { display: block; }
+.tabs .navtip { bottom: auto; top: calc(100% + 4px); left: 0; right: auto; width: min(22em, 90vw); }
 .navcrew { font-size: .857em; color: var(--text3); padding: 0 .85em .3em 3.25em; margin-top: -.45em; }
 .content { flex: 1; min-width: 0; overflow: auto; background: var(--layer); border-top: 1px solid var(--stroke); border-left: 1px solid var(--stroke); border-top-left-radius: 8px; position: relative; }
 .app.w-narrow .content { border-left: 0; border-top-left-radius: 0; }
