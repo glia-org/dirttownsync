@@ -1,11 +1,11 @@
 {
-  "version": "0.1.7",
-  "notes": "Report a problem or idea from the app; crash reports you choose; clickable update notification.",
-  "pub_date": "2026-12-14T19:57:53Z",
+  "version": "0.1.8",
+  "notes": "Send feedback from the main screen.",
+  "pub_date": "2026-12-15T19:27:40Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNWNRbmJ3dmJQcGhrSkNKZzI3SXVIb0wxTXVZVWZBUmR6MFkrNzloUGdiVVVvVDk1bE4zdUhXd1l1VlRjY3l3LzJFczByQytIWnpvRU1oWkZERElqTVFOUnBsZ0tSQlFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Mjc4MjcxCWZpbGU6RGlydCBUb3duIFN5bmNfMC4xLjdfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS43CnoxT2N5bnk1elpmZmp1SmxHTGU3SkJ1R0pta2RFVDRBNGhGU3JFREJXS3cvaVpNVXpXdm5uTW9FM0JNdWdabStqczdVaFh1NHZhbnJ3Y1BrVUlOWUFnPT0K",
-      "url": "https://github.com/glia-org/dirttownsync/releases/download/v0.1.7/DirtTownSync_0.1.7_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNWNRbmJ3dmJQcGlzZ21nZHQvZ0MxV2V1TWk4Tmp0U2IxdG5NSWJWc3JCazFhOEhtV0t5N3dQajNiYWhDazgwT1MxRmJtQW9sVjJybVlpbHlqbnc0dVF0RDk4STJwQnc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzYyODU4CWZpbGU6RGlydCBUb3duIFN5bmNfMC4xLjhfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS44Ckp1ZlNBN3JobGphaGNkaXZOeXdESVpWNlpVbTVZZGhabFFkbVVlaWVldnJYb29aSHFVdzR6OTdaYXQxVEI4bVZsbW5oazlueVpWdWNDQXpneXJsckJRPT0K",
+      "url": "https://github.com/glia-org/dirttownsync/releases/download/v0.1.8/DirtTownSync_0.1.8_x64-setup.exe"
     }
   }
 }
