@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<!-- Used by make-media.sh: the 1200 x 630 link picture (website og:image and the post in the developer's Discord).
+     Night-shift look of the app and site; the right side is the app's own hero picture (made-up crew data), cropped at the edge. -->
+<style>
+  :root {
+    --yellow: #f5b800; --black: #17160f; --asphalt: #1b1a14; --text: #f4efe2; --text2: #cfc6ad; --text3: #a89f86;
+    --stripes: repeating-linear-gradient(-45deg, #f5b800 0 8px, #17160f 8px 16px);
+    --head: "Bahnschrift", "DIN Condensed", "DIN Alternate", "Arial Narrow", "Roboto Condensed", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    --body: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  .card { position: relative; width: 1200px; height: 630px; overflow: hidden; background: var(--asphalt); color: var(--text); font-family: var(--body); }
+  .contours { position: absolute; inset: 0; background: url(../assets/img/contours.svg) 0 0 / 1200px 800px; opacity: .5; filter: sepia(1) saturate(2) brightness(1.7); }
+  .glow { position: absolute; inset: 0; background: radial-gradient(60% 90% at 78% 55%, rgba(245, 184, 0, .13), transparent 70%); }
+  .win { position: absolute; left: 508px; top: 30px; width: 1235px; filter: drop-shadow(0 26px 34px rgba(0, 0, 0, .65)) drop-shadow(0 0 2px rgba(0, 0, 0, .8)); }
+  .win img { display: block; width: 100%; }
+  .fade { position: absolute; left: 0; top: 0; bottom: 0; width: 640px; background: linear-gradient(90deg, var(--asphalt) 0, rgba(27, 26, 20, .92) 62%, rgba(27, 26, 20, 0) 100%); }
+  .left { position: absolute; left: 52px; top: 38px; width: 560px; }
+  .logo { display: block; height: 46px; }
+  h1 { margin: 26px 0 0; font: 700 43px/1.08 var(--head); text-transform: uppercase; letter-spacing: .035em; width: 500px; text-wrap: balance; }
+  h1 em { font-style: normal; color: var(--yellow); }
+  ul { list-style: none; margin: 38px 0 0; padding: 0; display: grid; gap: 17px; }
+  li { display: flex; align-items: center; gap: 14px; font: 600 22px/1.2 var(--body); color: var(--text); }
+  li i { flex: none; width: 40px; height: 40px; border-radius: 4px; background: var(--yellow); color: var(--black); display: grid; place-items: center; border-bottom: 3px solid #b88a00; }
+  li svg { width: 23px; height: 23px; display: block; }
+  .foot { position: absolute; left: 52px; bottom: 36px; font: 600 16px/1.4 var(--body); color: var(--text2); }
+  .foot small { display: block; font: 500 14px/1.4 var(--body); color: var(--text3); margin-top: 1px; }
+  .stripe { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: var(--stripes); }
+</style>
+<body>
+<div class="card">
+  <div class="contours"></div><div class="glow"></div>
+  <div class="win"><img src="../assets/img/hero-en.webp" alt=""></div>
+  <div class="fade"></div>
+  <div class="left">
+    <img class="logo" src="../../brand/logo-horizontal-dark.svg" alt="Dirt Town Sync">
+    <h1>When the host is offline, <em>the world doesn&#8217;t have to wait.</em></h1>
+    <ul>
+      <li><i><svg viewBox="0 0 256 256" fill="currentColor"><path d="M230.14,25.86a20,20,0,0,0-19.57-5.11l-.22.07L18.44,79a20,20,0,0,0-3.06,37.25L99,157l40.71,83.65a19.81,19.81,0,0,0,18,11.38c.57,0,1.15,0,1.73-.07A19.82,19.82,0,0,0,177,237.56L235.18,45.65a1.42,1.42,0,0,0,.07-.22A20,20,0,0,0,230.14,25.86ZM156.91,221.07l-34.37-70.64,46-45.95a12,12,0,0,0-17-17l-46,46L34.93,99.09,210,46Z"/></svg></i>Whoever played last sends the world</li>
+      <li><i><svg viewBox="0 0 256 256" fill="currentColor"><path d="M176,116H152a12,12,0,0,1,0-24h24a12,12,0,0,1,0,24ZM104,92h-4V88a12,12,0,0,0-24,0v4H72a12,12,0,0,0,0,24h4v4a12,12,0,0,0,24,0v-4h4a12,12,0,0,0,0-24ZM244.76,202.94a40,40,0,0,1-61,5.35,7,7,0,0,1-.53-.56L144.67,164H111.33L72.81,207.73c-.17.19-.35.38-.53.56A40,40,0,0,1,4.62,173.05a1.18,1.18,0,0,1,0-.2L21,88.79A63.88,63.88,0,0,1,83.88,36H172a64.08,64.08,0,0,1,62.93,52.48,1.8,1.8,0,0,1,0,.19l16.36,84.17a1.77,1.77,0,0,1,0,.2A39.74,39.74,0,0,1,244.76,202.94ZM172,140a40,40,0,0,0,0-80H83.89A39.9,39.9,0,0,0,44.62,93.06a1.55,1.55,0,0,0,0,.21l-16.34,84a16,16,0,0,0,13,18.44,16.07,16.07,0,0,0,13.86-4.21L96.9,144.07a12,12,0,0,1,9-4.07Zm55.76,37.31-7-35.95a63.84,63.84,0,0,1-44.27,22.46l24.41,27.72a16,16,0,0,0,26.85-14.23Z"/></svg></i>See who&#8217;s playing, take over if a PC crashes</li>
+      <li><i><svg viewBox="0 0 256 256" fill="currentColor"><path d="M140,80v41.21l34.17,20.5a12,12,0,1,1-12.34,20.58l-40-24A12,12,0,0,1,116,128V80a12,12,0,0,1,24,0ZM128,28A99.38,99.38,0,0,0,57.24,57.34c-4.69,4.74-9,9.37-13.24,14V64a12,12,0,0,0-24,0v40a12,12,0,0,0,12,12H72a12,12,0,0,0,0-24H57.77C63,86,68.37,80.22,74.26,74.26a76,76,0,1,1,1.58,109,12,12,0,0,0-16.48,17.46A100,100,0,1,0,128,28Z"/></svg></i>Every earlier version kept</li>
+    </ul>
+  </div>
+  <div class="foot">Free · Windows · open source · glia-org.github.io/dirttownsync<small>Not made by the makers of Dirt Town.</small></div>
+  <div class="stripe"></div>
+</div>
+</body></html>

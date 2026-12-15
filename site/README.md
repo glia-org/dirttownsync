@@ -34,7 +34,7 @@ Open `index.html`, or serve the folder (`python3 -m http.server 8000`, then <htt
 
 The logo comes from `brand/` in this repository and is copied by `tools/make-media.sh`, so it lives in one place:
 `brand/icon.svg` becomes `assets/img/logo.svg` (setup guide), `brand/logo-horizontal.svg` the header logo,
-`brand/favicon.svg` the favicon, `brand/social-preview.png` the link-preview image (`og:image`), and the
+`brand/favicon.svg` the favicon; the link-preview image (`og:image`) is composed by `tools/social.html`; the
 `apple-touch-icon.png` is rendered from the icon. To swap the logo, replace the files in `brand/` and run
 `tools/make-media.sh`. The links are in the `<head>` of `index.html` and `setup/index.html`.
 

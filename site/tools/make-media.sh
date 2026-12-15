@@ -1,8 +1,9 @@
 #!/bin/bash
 # Regenerates the site's media from the repository:
-#   - brand files from ../brand (logo, horizontal logo, favicon, social preview, touch icon)
+#   - brand files from ../brand (logo, horizontal logo, favicon, touch icon)
 #   - screenshots of the app's browser preview (app/ui/dist, the app's own UI against its built-in made-up data:
 #     crew "Sunday Diggers", Anna, Ben, ...), 7 scenes x EN/DE, light theme: assets/img/app-<scene>-<lang>.webp
+#   - the link picture (tools/social.html): assets/img/social-preview.png 1200x630 and results/discord/dirttown-sync-post.png 2400x1260
 #   - the hero picture, assets/img/hero-<lang>.webp (the app window composed on a transparent canvas)
 # Nothing is captured from a screen. Run from anywhere (WSL on the Windows PC); needs Microsoft Edge (headless) and
 # the app's UI built in ../app/ui/dist. Edge also converts PNG to WebP because no converter is installed (webp.html).
@@ -43,7 +44,6 @@ webp() {  # webp <in.png> <out.webp> <quality>
 cp "$brand/icon.svg" "$img/logo.svg"
 cp "$brand/logo-horizontal.svg" "$img/logo-horizontal.svg"
 cp "$brand/favicon.svg" "$img/favicon.svg"
-cp "$brand/social-preview.png" "$img/social-preview.png"
 rm -f "$img/logo.png"
 cat > "$tmp/icon.html" <<HTML
 <!doctype html><body style="margin:0;background:transparent"><img src="file:///$(wslpath -m "$img/logo.svg")" width="180" height="180" style="display:block">
@@ -73,4 +73,11 @@ for lang in en de; do
   hero "$HERO_THEME" $lang "hero-$lang"
   if [ -n "${HERO_CANDIDATES:-}" ]; then for th in dark light; do hero $th $lang "hero-cand-$th-$lang"; done; fi
 done
+
+# --- link picture: social.html at 1200 x 630 (website og:image) and at 2x (the post in the developer's Discord, results/discord/) ---
+mkdir -p "$site/../results/discord"
+shoot "file:///$(wslpath -m "$here/social.html")" 1200 630 1 "$img/social-preview.png"
+shoot "file:///$(wslpath -m "$here/social.html")" 1200 630 2 "$site/../results/discord/dirttown-sync-post.png"
+cp "$site/../results/discord/dirttown-sync-post.png" "$tmp/dirttown-sync-post.png"
+webp "$tmp/dirttown-sync-post.png" "$site/../results/discord/dirttown-sync-post.webp" 0.9
 rm -rf "$tmp"
