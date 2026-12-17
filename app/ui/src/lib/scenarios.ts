@@ -135,6 +135,8 @@ export function scenario(show: string): { state: AppState; ui: UiPatch } {
     }
     // the creator's app couldn't update the crew's storage
     case 'crew-storage-update-failed': s.crews[0].storage_update_failed = { kind: 'other', detail: 'cloudflare_bad_token' }; ui.page = 'crew'; break;
+    // a failed update that a retry can fix (the preview's retry succeeds)
+    case 'crew-storage-update-retry': s.crews[0].storage_update_failed = { kind: 'other', detail: 'cloudflare_not_answering' }; ui.page = 'crew'; break;
     case 'crew-renew-drive': s.crews[0].kind = 'one_drive'; ui.page = 'crew'; ui.dialog = { kind: 'renew', crew: 'sunday-diggers' }; break;
     case 'first': s = firstStart(s); break;
     case 'create': s = firstStart(s); ui.page = 'create'; ui.step = 'where'; break;

@@ -1697,6 +1697,12 @@ impl Engine {
                         }
                     }
                 }
+                // Not reached: no reason to warn the creator; tried again soon.
+                Err(ActionError::Store(StoreError::Network)) => {
+                    if let Some(c) = self.inner.lock().await.crews.get_mut(&id) {
+                        c.upgrade_at = Some(Instant::now() + self.cfg.timings.send_retry);
+                    }
+                }
                 Err(e) => {
                     applog::error(&format!("could not upgrade the storage of crew {id}: {e}"));
                     if let Some(c) = self.inner.lock().await.crews.get_mut(&id) {

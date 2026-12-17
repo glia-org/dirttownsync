@@ -3,6 +3,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 
 const SECRET = "test-setup-secret";
 const BASE = "http://crew.test";
@@ -680,6 +681,49 @@ test("usage: managers only; bytes of every stored file and upload, the biggest w
     assert.equal(u.staged_bytes, PART);
     assert.equal(u.used_bytes, crewJson + 8 * MB + 1012 + PART);
     assert.ok(u.database_bytes >= u.used_bytes);
+  } finally {
+    await m.dispose();
+  }
+});
+
+// A copy of the Worker that counts the rows its SQL statements read (the free plan allows
+// 5 million a day); GET /v1/test-rows answers the count since the last call.
+async function countingCrew() {
+  const src = readFileSync(new URL("../src/worker.js", import.meta.url), "utf8");
+  const anchor = "    this.sql = ctx.storage.sql;\n";
+  const route = '    if (p === "/v1/usage" && m === "GET")';
+  assert.ok(src.includes(anchor) && src.includes(route), "the Worker changed: update countingCrew");
+  const counted = src
+    .replace(anchor, `    const raw = ctx.storage.sql;
+    this.rowsRead = 0;
+    this.sql = { get databaseSize() { return raw.databaseSize; }, exec: (...a) => {
+      const c = raw.exec(...a); const rows = c.toArray(); this.rowsRead += c.rowsRead;
+      return { toArray: () => rows, one: () => rows[0], [Symbol.iterator]: () => rows[Symbol.iterator](), rowsWritten: c.rowsWritten };
+    } };
+`)
+    .replace(route, '    if (p === "/v1/test-rows") { const n = this.rowsRead; this.rowsRead = 0; return json(200, { n }); }\n' + route);
+  const m = new Miniflare(convertV4MiniflareOptions({
+    modules: true, script: counted, compatibilityDate: "2025-06-01",
+    durableObjects: { CREW: { className: "Crew", useSQLite: true } }, bindings: { SETUP_SECRET: SECRET },
+  }));
+  await m.ready;
+  const key = (await call("POST", "/v1/setup", { on: m, headers: { "X-Setup-Secret": SECRET }, body: { device: A, name: "Anna", crew_name: "Rows" } })).json.key;
+  return { m, key, rows: async () => (await call("GET", "/v1/test-rows", { key, on: m })).json.n };
+}
+
+test("usage reads each file's row, not every stored piece", async () => {
+  const { m, key, rows } = await countingCrew();
+  try {
+    assert.equal((await put(key, "worlds/W1/world.json", enc('{"name":"x"}'), "new", m)).status, 201);
+    await rows();
+    assert.equal((await usage(key, m)).status, 200);
+    const small = await rows();
+    // one more file of 25 pieces, linked from its upload
+    assert.equal((await upload(key, blobPath("a"), save(25 * MB), m)).status, 201);
+    await rows();
+    assert.equal((await usage(key, m)).status, 200);
+    const big = await rows();
+    assert.ok(big - small <= 5, `usage read ${small} rows, then ${big} with one more file of 25 pieces`);
   } finally {
     await m.dispose();
   }

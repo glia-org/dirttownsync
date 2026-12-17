@@ -372,6 +372,35 @@ async fn restore_makes_a_new_slot_and_overwrites_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_crew_version_whose_save_does_not_match_its_sha256_is_not_restored() {
+    let (store, a, b, _crew, w) = crew_of_two().await;
+    // a newer version arrives, so the first one is an earlier crew version on Ben's PC
+    a.play("flower_hill.save", 2000, "anna-2");
+    a.sync().await;
+    b.sync().await;
+    let bw = b.world(&w).await;
+    let crew_version = bw.versions.iter().find(|v| v.id.starts_with("crew:") && !v.current).expect("an earlier crew version").id.clone();
+    // The stored saves are damaged (still saves, but not the bytes their versions name).
+    fn damage(dir: &Path) -> usize {
+        let mut n = 0;
+        for e in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+            if e.is_dir() {
+                n += damage(&e);
+            } else if e.parent().is_some_and(|p| p.ends_with("blobs")) {
+                std::fs::write(&e, make_save(FLOWER, STAMP, 5, b"damaged")).unwrap();
+                n += 1;
+            }
+        }
+        n
+    }
+    assert!(damage(store.path()) >= 2);
+    let saves_before = files(&b.saves);
+    let r = b.e.restore_version(&w, &crew_version).await;
+    assert!(matches!(&r, Err(dts_api::ActionError::Other(m)) if m == "version damaged"), "{r:?}");
+    assert_eq!(files(&b.saves), saves_before, "nothing written");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_new_game_next_to_an_earlier_world_is_noticed() {
     let a = dev("Anna", "1001").await;
     a.save("flower_hill.save", 1000, "first");
@@ -883,6 +912,8 @@ struct Hooks {
     /// `upgrade` calls, and whether the next one fails.
     upgrades: AtomicU64,
     upgrade_fails: AtomicBool,
+    /// Whether the next `upgrade` call fails on the network instead (storage not reached).
+    upgrade_network_fails: AtomicBool,
     /// The largest blob the storage takes (0: the folder's own limit), and whether an update of
     /// the storage would raise it.
     limit: AtomicU64,
@@ -1069,6 +1100,9 @@ impl Connector for SlowConnector {
         assert_eq!(credential, "tok");
         self.hooks.upgrades.fetch_add(1, Ordering::SeqCst);
         if self.hooks.upgrade_fails.swap(false, Ordering::SeqCst) {
+            return Err(ActionError::Store(StoreError::Rejected));
+        }
+        if self.hooks.upgrade_network_fails.swap(false, Ordering::SeqCst) {
             return Err(ActionError::Store(StoreError::Network));
         }
         Ok(true)
@@ -1595,7 +1629,7 @@ async fn a_failed_storage_update_is_shown_to_the_creator_and_can_be_tried_again(
     a.restart_with(t.clone(), vec![ca.clone()]).await;
     a.e.catch_up().await;
     let failed = a.state().await.crews[0].storage_update_failed.clone();
-    assert!(matches!(failed, Some(ActionError::Store(StoreError::Network))), "{failed:?}");
+    assert!(matches!(failed, Some(ActionError::Store(StoreError::Rejected))), "{failed:?}");
     assert!(b.state().await.crews[0].storage_update_failed.is_none());
     // "Try again" works at once, without waiting for `upgrade_retry` (an hour here)
     a.e.retry_storage_update(&crew).await.unwrap();
@@ -1604,6 +1638,29 @@ async fn a_failed_storage_update_is_shown_to_the_creator_and_can_be_tried_again(
     // nothing failed: nothing to try
     a.e.retry_storage_update(&crew).await.unwrap();
     assert_eq!(ha.upgrades.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_storage_update_that_misses_the_network_is_not_shown_and_is_tried_again_soon() {
+    let mut t = timings();
+    t.send_retry = Duration::from_millis(50);
+    let (ha, ca) = slow_folder();
+    let (_hb, cb) = slow_folder();
+    let a = dev_full("Anna", "1001", t.clone(), vec![ca.clone()], false).await;
+    let b = dev_full("Ben", "1002", t.clone(), vec![cb.clone()], false).await;
+    let (_store, mut a, _b, crew, _w) = crew_of(a, b, 39).await;
+    Secrets::File(a._dir.path().join("data").join("secrets.json")).set(&format!("{crew}:cloudflare-token"), "tok").unwrap();
+    ha.upgrade_network_fails.store(true, Ordering::SeqCst);
+    a.restart_with(t.clone(), vec![ca.clone()]).await;
+    a.e.catch_up().await;
+    // a missed network is no reason to warn the creator for an hour
+    assert!(a.state().await.crews[0].storage_update_failed.is_none());
+    assert_eq!(ha.upgrades.load(Ordering::SeqCst), 1);
+    // it is tried again after `send_retry`, not after `upgrade_retry` (an hour here)
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    a.e.catch_up().await;
+    assert_eq!(ha.upgrades.load(Ordering::SeqCst), 2);
+    assert!(a.state().await.crews[0].storage_update_failed.is_none());
 }
 
 const MIB: usize = 1024 * 1024;

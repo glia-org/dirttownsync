@@ -261,7 +261,30 @@ export async function rename(id: string, name: string) {
 
 /** Sends a save that could not be sent again at once. */
 export async function sendNow(id: string) { await attempt(() => api.sendNow(id), 'send'); }
-export async function retryStorageUpdate(crew: string) { await attempt(() => api.retryStorageUpdate(crew)); }
+/** Saves above this size need the crew's storage updated (shown in the texts about a failed update). */
+const OLD_LIMIT_MB = 20;
+/** Why the creator's PC could not update the crew's storage: one plain text for the bar and the toast, no provider text. */
+export function storageProblem(e: ActionError): string {
+  const d = e.kind === 'other' && typeof e.detail === 'string' ? e.detail : '';
+  if (isStorageAccessLost(e)) return t('The access saved in this app can’t update the crew’s storage. Saves over {limit} MB can’t be shared until it can, and trying again every hour won’t change that.', { limit: OLD_LIMIT_MB });
+  const retry = t('The app tries again every hour.');
+  if (e.kind === 'store' && e.detail === 'Network') return t('No connection to Cloudflare.') + ' ' + retry;
+  if (d === 'cloudflare_not_answering') return t('The crew’s storage doesn’t answer yet.') + ' ' + retry;
+  if (d.startsWith('cloudflare_api:')) return t('Cloudflare turned the update down.') + ' ' + retry;
+  return t('Something went wrong.') + ' ' + retry;
+}
+/** The saved access was revoked or lacks a permission: retrying cannot help. */
+export function isStorageAccessLost(e: ActionError): boolean {
+  const d = e.kind === 'other' && typeof e.detail === 'string' ? e.detail : '';
+  return d === 'cloudflare_bad_token' || d.startsWith('cloudflare_missing_permission:');
+}
+/** Try now for a failed storage update. Returns whether it worked; a failure is a toast with the same text as the bar. */
+export async function retryStorageUpdate(crew: string): Promise<boolean> {
+  try { await api.retryStorageUpdate(crew); return true; } catch (e) {
+    toast(isActionError(e) ? storageProblem(e as ActionError) : t('Something went wrong. Try again.'), { error: true });
+    return false;
+  }
+}
 
 export async function share(id: string, crewId?: string) {
   const c = ui.app!.crews.find((x) => x.crew === crewId) ?? ui.app!.crews[0];

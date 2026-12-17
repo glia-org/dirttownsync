@@ -1,8 +1,8 @@
 <script lang="ts">
   import { crewStorage, creatorName, fmtMB, fmtMinutes, fmtSize, fmtTime, minutesFrom, names, pcLabel } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
-  import { askDialog, copyInvite, crew, inviteHowTo, openSteam, retryStorageUpdate, ui } from '../lib/store.svelte';
-  import type { ActionError, CrewView, Difference, MemberView } from '../lib/types';
+  import { askDialog, copyInvite, crew, inviteHowTo, openSteam, retryStorageUpdate, storageProblem, isStorageAccessLost, ui } from '../lib/store.svelte';
+  import type { CrewView, Difference, MemberView } from '../lib/types';
   import Bars from './Bars.svelte';
   import Icon from './Icon.svelte';
   import Title from './Title.svelte';
@@ -15,6 +15,7 @@
   const colors = ['#9a4f1c', '#5f6b1f', '#46586a', '#8e3b2a', '#86600e', '#4a4a48', '#3f6b4a'];
   const creator = $derived(creatorName(c));
   const used = $derived(worldsOf.reduce((n, w) => n + w.size * Math.max(1, w.versions.filter((v) => v.in_crew).length), 0));
+  const iSetUp = $derived(c.members.find((m) => m.is_me)?.name === creator);
   const list = (xs: string[]) => xs.join(', ');
   const mask = (l: string) => (l.includes('#') ? l.replace(/#.*$/, '#••••••••') : l.replace(/[^.]+$/, '••••••••'));
   const gameMods = $derived(list(app.game.mods.map((m) => m.name)));
@@ -22,17 +23,22 @@
   const NEARLY_FULL = 0.8;
   const store = $derived(c?.me_manager ? c.storage : null);
   const share = $derived(store ? Math.min(1, store.used_bytes / Math.max(1, store.limit_bytes)) : 0);
+  /** Rounded down, so "100 %" means full. */
+  const pct = $derived(share >= 1 ? 100 : Math.floor(share * 100));
   let retrying = $state(false);
-  async function retryUpdate() { retrying = true; await retryStorageUpdate(c.crew); retrying = false; }
-
-  function updateProblem(e: ActionError): string {
-    const d = e.kind === 'other' && typeof e.detail === 'string' ? e.detail : '';
-    if (e.kind === 'store' && e.detail === 'Network') return t('No connection to Cloudflare.');
-    if (d === 'cloudflare_bad_token') return t('Cloudflare no longer accepts the token this PC set up the crew with.');
-    if (d.startsWith('cloudflare_missing_permission:')) return t('The token this PC set up the crew with lacks the permission “{p}”.', { p: d.slice('cloudflare_missing_permission:'.length) });
-    if (d.startsWith('cloudflare_api:')) return t('Cloudflare refused: {detail}', { detail: d.slice('cloudflare_api:'.length) }) + '.';
-    return t('Something went wrong.');
+  let announce = $state('');
+  /** Try now: its button goes away or is disabled, so the focus moves to the page heading and the result is announced. */
+  async function retryUpdate() {
+    retrying = true;
+    announce = t('Updating the crew’s storage…');
+    const h = document.querySelector<HTMLElement>('.page .t-title');
+    if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+    const ok = await retryStorageUpdate(c.crew);
+    retrying = false;
+    announce = ok ? t('The crew’s storage is updated.') : '';
   }
+  let storeSec = $state<HTMLElement>();
+  function toStorage() { storeSec?.scrollIntoView({ block: 'start' }); storeSec?.focus({ preventScroll: true }); }
 
   function diffText(d: Difference): string {
     switch (d.kind) {
@@ -66,15 +72,20 @@
 
 {#if c}
 <div class="page">
+  <div class="sr-only" aria-live="polite">{announce}</div>
   <div class="pagehead"><div class="grow"><Title text={c.name} />
     <div class="t-cap">{t('{c} members', { c: c.members.length })} · {worldsOf.length === 1 ? t('1 shared world') : t('{c} shared worlds', { c: worldsOf.length })} · {t('stored in {s}', { s: crewStorage(c, creator) })}</div></div></div>
   {#if app.crews.length > 1}
     <div class="btns" style="margin-bottom:.8em">{#each app.crews as cr}<button class="btn" class:primary={cr.crew === c.crew} aria-pressed={cr.crew === c.crew} onclick={() => (ui.crewSel = cr.crew)}>{cr.name}</button>{/each}</div>
   {/if}
+  {#if store && share >= NEARLY_FULL}
+    <div class="infobar warn"><Icon name="warn" /><div class="ib-text"><b>{share >= 1 ? t('The crew’s storage is full.') : t('The crew’s storage is nearly full ({p} %).', { p: pct })}</b></div>
+      <button class="btn" onclick={toStorage}>{t('Show crew storage')}</button></div>
+  {/if}
   <Bars localOnly />
   {#if c.storage_update_failed}
-    <div class="infobar warn"><Icon name="warn" /><div class="ib-text"><b>{t('Couldn’t update the crew’s storage.')}</b><br><span class="muted">{updateProblem(c.storage_update_failed)} {t('The app tries again every hour.')}</span></div>
-      <button class="btn" disabled={retrying} onclick={retryUpdate}><Icon name="renew" />{retrying ? t('Trying…') : t('Try now')}</button></div>
+    <div class="infobar warn"><Icon name="warn" /><div class="ib-text"><b>{t('Couldn’t update the crew’s storage.')}</b><br><span class="muted">{storageProblem(c.storage_update_failed)}</span></div>
+      {#if !isStorageAccessLost(c.storage_update_failed)}<button class="btn" disabled={retrying} onclick={retryUpdate}><Icon name="renew" />{retrying ? t('Trying…') : t('Try now')}</button>{/if}</div>
   {/if}
 
   {#if c.differences.length === 0}
@@ -121,20 +132,20 @@
   {/if}
 
   {#if store}
-    <div class="section"><h3>{t('Crew storage')}</h3><div class="card">
-      <div class="storehead"><b>{t('{u} of {l} used', { u: fmtSize(store.used_bytes), l: fmtSize(store.limit_bytes) })}</b><span class="t-cap">{Math.round(share * 100)} %</span></div>
-      <div class="progress storebar" role="meter" aria-label={t('Crew storage')} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(share * 100)} aria-valuetext={t('{u} of {l} used', { u: fmtSize(store.used_bytes), l: fmtSize(store.limit_bytes) })}><i style="width:{share * 100}%"></i></div>
+    <div class="section"><h3 tabindex="-1" bind:this={storeSec}>{t('Crew storage')}</h3><div class="card">
+      <div class="storehead"><b>{t('{u} of {l} used', { u: fmtSize(store.used_bytes), l: fmtSize(store.limit_bytes) })}</b><span class="t-cap">{pct} %</span></div>
+      <div class="progress storebar" role="meter" aria-label={t('Crew storage')} aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct} aria-valuetext={t('{u} of {l} used', { u: fmtSize(store.used_bytes), l: fmtSize(store.limit_bytes) })}><i style="width:{share * 100}%"></i></div>
       {#if store.biggest.length}
-        <div class="t-cap">{t('Biggest worlds, incl. earlier versions')}</div>
+        <div class="t-cap">{t('Biggest worlds, including earlier versions')}</div>
         <ul class="storelist">{#each store.biggest.slice(0, 3) as w}<li><span class="grow">{w.name}</span><span class="t-cap">{fmtSize(w.bytes)}</span></li>{/each}</ul>
       {/if}
       {#if share >= NEARLY_FULL}
-        <div class="infobar warn storewarn"><Icon name="warn" /><div class="ib-text">{t('The crew’s storage is nearly full. Each world keeps its 5 newest versions; older ones are removed as new saves arrive. If it fills up, new saves wait until there is room.')}</div></div>
+        <div class="infobar warn storewarn"><Icon name="warn" /><div class="ib-text">{t('The crew’s storage is nearly full. The app keeps the 5 newest versions of each world and removes older ones by itself, so there is nothing to delete. If it fills up, new saves wait until there is room.')}{#if creator && !iSetUp}{' '}{t('{creator} set up the storage.', { creator })}{/if}</div></div>
       {/if}
     </div></div>
   {/if}
 
-  <div class="section"><h3>{t('Where the worlds are stored')}</h3><div class="setrow"><Icon name={drive || c.kind === 'folder' ? 'folder' : 'cloud'} /><div class="grow"><b>{crewStorage(c, creator)}</b><div class="desc">{#if !store}{t('{u} used', { u: fmtMB(used) })} · {/if}{c.kind === 'cloudflare' ? t('free plan') : t('in its own folder')} · {t('each world keeps its last 5 versions here')}</div></div>
+  <div class="section"><h3>{t('Where the worlds are stored')}</h3><div class="setrow"><Icon name={drive || c.kind === 'folder' ? 'folder' : 'cloud'} /><div class="grow"><b>{crewStorage(c, creator)}</b><div class="desc">{#if !store}{t('{u} used', { u: fmtMB(used) })}{' · '}{/if}{c.kind === 'cloudflare' ? t('free plan') : t('in its own folder')} · {t('each world keeps its last 5 versions here')}</div></div>
     {#if creator}<span class="t-cap">{c.members.find((m) => m.is_me)?.name === creator ? t('Set up by you') : t('Set up by {n}', { n: creator })}</span>{/if}</div></div>
 </div>
 {/if}

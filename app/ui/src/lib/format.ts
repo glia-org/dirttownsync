@@ -70,7 +70,7 @@ export function fmtMB(bytes: number): string {
 
 /** Size of the crew's storage: "350 MB", "1 GB", "1,2 GB" (decimal comma in German). */
 export function fmtSize(bytes: number): string {
-  if (bytes < 1_000_000_000) return fmtMB(bytes);
+  if (bytes < 999_500_000) return fmtMB(bytes);
   const s = (Math.round(bytes / 100_000_000) / 10).toString();
   return (i18n.lang === 'de' ? s.replace('.', ',') : s) + NB + 'GB';
 }

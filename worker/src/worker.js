@@ -545,8 +545,9 @@ export class Crew extends DurableObject {
   usage(me) {
     if (!me.manager) throw new HttpError(403, "not_manager");
     const files = this.sql.exec("SELECT COALESCE(SUM(size), 0) AS n FROM meta").one().n;
+    // `staged` first (CROSS JOIN keeps that order): a scan of `pieces` would read every stored piece.
     const staged = this.sql
-      .exec("SELECT COALESCE(SUM(length(p.data)), 0) AS n FROM staged s JOIN pieces p ON p.content = s.id")
+      .exec("SELECT COALESCE(SUM(length(p.data)), 0) AS n FROM staged s CROSS JOIN pieces p ON p.content = s.id")
       .one().n;
     const worlds = this.sql
       .exec(

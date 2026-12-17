@@ -159,7 +159,7 @@ Install the dev tools once (Windows, from WSL: `cmd.exe /c "npm install"` in thi
   uploads and downloads in parts (25 MB, parts out of order and again, per-part sha256 and
   mismatches, commit checks, magic in the first part, 200 MB limit, concurrent commits, linking
   without a copy, expiry that keeps committed pieces, deletes that free pieces, storage full),
-  storage use, bodies without Content-Length, and a version-2 crew's files after the update
+  storage use (its rows read grow with the number of files, not with the stored pieces), bodies without Content-Length, and a version-2 crew's files after the update
   (`test/fixtures/worker-v2.js`, the Worker of app 0.1.8). Two bindings exist for these tests only: `TEST_UPLOAD_TTL_MS` (upload life) and
   `TEST_STORAGE_BYTES` (writes past this size fail as full); the app never sets them.
 - `npm run dev`: the Worker on `http://127.0.0.1:8787` with `SETUP_SECRET=dev-setup-secret`.
