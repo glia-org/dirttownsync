@@ -12,13 +12,23 @@
 use crate::model::{member_path, CrewFile, MemberFile};
 use crate::util::{crockford, fmt_time, fmt_time_ms, mtime, new_id, now, random_bytes, write_atomic};
 use async_trait::async_trait;
-use dts_api::{ActionError, Connected, Connector, CrewAddress, CrewStore, Entry, JoinPreview, Store, StoreError, StoreKind};
+use dts_api::{ActionError, Connected, Connector, CrewAddress, CrewStore, Entry, FileLimit, JoinPreview, Store, StoreError, StoreKind};
 use percent_encoding::{percent_decode_str, utf8_percent_encode, NON_ALPHANUMERIC};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const TMP_DIR: &str = ".tmp";
+/// The largest file a folder crew takes: the same as a Cloudflare crew's Worker.
+pub const MAX_FILE: u64 = 200 * 1024 * 1024;
+
+fn check_size(data: &[u8]) -> Result<(), StoreError> {
+    if data.len() as u64 > MAX_FILE {
+        Err(StoreError::TooLarge)
+    } else {
+        Ok(())
+    }
+}
 
 fn io_err(e: std::io::Error) -> StoreError {
     match e.kind() {
@@ -114,6 +124,7 @@ impl Store for DirStore {
 
     async fn write_new(&self, path: &str, data: &[u8]) -> Result<(), StoreError> {
         let full = self.full(path)?;
+        check_size(data)?;
         if full.exists() {
             return Err(StoreError::AlreadyExists);
         }
@@ -137,6 +148,7 @@ impl Store for DirStore {
 
     async fn write_own(&self, path: &str, data: &[u8]) -> Result<(), StoreError> {
         let full = self.full(path)?;
+        check_size(data)?;
         if let Some(d) = full.parent() {
             std::fs::create_dir_all(d).map_err(io_err)?;
         }
@@ -160,6 +172,10 @@ impl Store for DirStore {
         let meta = std::fs::metadata(&tmp).map_err(io_err);
         let _ = std::fs::remove_file(&tmp);
         Ok(fmt_time_ms(mtime(&meta?)))
+    }
+
+    async fn file_limit(&self) -> Result<FileLimit, StoreError> {
+        Ok(FileLimit { max: MAX_FILE, needs_update: false })
     }
 }
 
@@ -269,6 +285,9 @@ impl Store for FolderCrew {
     }
     async fn now(&self) -> Result<String, StoreError> {
         self.store.now().await
+    }
+    async fn file_limit(&self) -> Result<FileLimit, StoreError> {
+        self.store.file_limit().await
     }
 }
 
@@ -460,6 +479,11 @@ mod tests {
         let big = vec![7u8; 20 * 1024 * 1024];
         s.write_new("worlds/W/blobs/big.save", &big).await.unwrap();
         assert_eq!(s.read("worlds/W/blobs/big.save").await.unwrap(), big);
+        // the same limit as a crew Worker: 200 MB
+        let over = vec![0u8; MAX_FILE as usize + 1];
+        assert_eq!(s.write_new("worlds/W/blobs/over.save", &over).await, Err(StoreError::TooLarge));
+        assert_eq!(s.read("worlds/W/blobs/over.save").await, Err(StoreError::NotFound));
+        assert_eq!(s.file_limit().await.unwrap().max, MAX_FILE);
         let now = crate::util::parse_time(&s.now().await.unwrap()).unwrap();
         assert!((now - crate::util::now()).num_seconds().abs() < 5);
     }

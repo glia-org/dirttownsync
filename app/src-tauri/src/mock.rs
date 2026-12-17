@@ -170,6 +170,16 @@ impl Backend for MockBackend {
         })
     }
 
+    async fn send_now(&self, world: &str) -> Result<(), ActionError> {
+        self.change(|st| {
+            let w = world_mut(st, world)?;
+            if matches!(w.state, WorldState::StorageFull { .. } | WorldState::SendFailed { .. }) {
+                w.state = WorldState::Sending { fraction: 0.1 };
+            }
+            Ok(())
+        })
+    }
+
     async fn choose_version(&self, world: &str, head: &str) -> Result<(), ActionError> {
         self.change(|st| {
             let w = world_mut(st, world)?;
@@ -424,6 +434,7 @@ mod tests {
         assert!(has(|s| matches!(s, WorldState::Receiving { .. })));
         assert!(has(|s| matches!(s, WorldState::TwoVersions)));
         assert!(has(|s| matches!(s, WorldState::DeletedInGame)));
+        assert!(has(|s| matches!(s, WorldState::TooLarge { .. })));
     }
 
     #[tokio::test]
@@ -432,6 +443,27 @@ mod tests {
         assert!(m.remove_world("w-sand").await.is_err());
         m.remove_world("w-gone").await.unwrap();
         assert!(m.get_state().await.worlds.iter().all(|w| w.world != "w-gone"));
+    }
+
+    #[tokio::test]
+    async fn a_save_that_could_not_be_sent_is_sent_again_with_try_now() {
+        let m = mock();
+        let state = |w: &'static str| futures_state(&m, w);
+        assert!(matches!(state("w-quarry").await, WorldState::TooLarge { limit_mib: 200, .. }));
+        m.change(|st| {
+            world_mut(st, "w-road")?.state = WorldState::StorageFull { retry_at: "2026-12-13T10:30:00Z".into() };
+            Ok(())
+        })
+        .unwrap();
+        m.send_now("w-road").await.unwrap();
+        assert!(matches!(state("w-road").await, WorldState::Sending { .. }));
+        // too large: "Try now" can't help; it stays
+        m.send_now("w-quarry").await.unwrap();
+        assert!(matches!(state("w-quarry").await, WorldState::TooLarge { .. }));
+    }
+
+    async fn futures_state(m: &MockBackend, w: &str) -> WorldState {
+        m.get_state().await.worlds.into_iter().find(|x| x.world == w).unwrap().state
     }
 
     #[tokio::test]

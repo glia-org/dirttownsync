@@ -546,6 +546,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_version_2_crew_worker_becomes_version_3_in_place() {
+        assert_eq!(WORKER_VERSION, 3);
+        let fake = running_crew(2, |_| None);
+        assert!(upgrade(&fake, API, "tok", HOST).await.unwrap());
+        let c = calls(&fake);
+        assert_eq!(c.last().unwrap(), "PUT /accounts/acc1/workers/scripts/dts-crew-ab12cd34");
+        let log = fake.log.lock().unwrap();
+        let body = String::from_utf8(log.last().unwrap().body.clone()).unwrap();
+        let meta_start = body.find("Content-Type: application/json\r\n\r\n").unwrap() + 34;
+        let meta: Value = serde_json::from_str(&body[meta_start..body[meta_start..].find("\r\n").unwrap() + meta_start]).unwrap();
+        // the same Durable Object class and binding, no migration: its new tables are made by the
+        // class itself (CREATE TABLE IF NOT EXISTS), the files stay
+        assert_eq!(meta["bindings"], json!([{ "type": "durable_object_namespace", "name": "CREW", "class_name": "Crew" }]));
+        assert!(meta.get("migrations").is_none(), "{meta}");
+        assert!(body.contains("const WORKER_VERSION = 3;"));
+        assert!(body.contains("POST /v1/upload"));
+        assert!(body.contains("CREATE TABLE IF NOT EXISTS uploads"));
+    }
+
+    #[tokio::test]
     async fn a_current_crew_worker_is_left_alone() {
         let fake = running_crew(WORKER_VERSION as u64, |_| None);
         assert!(!upgrade(&fake, API, "tok", HOST).await.unwrap());

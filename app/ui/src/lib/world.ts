@@ -1,10 +1,10 @@
 // What a world row or the details say about a world, derived from the backend's values.
-import { fmtAgo, fmtPercent, fmtPlay, fmtSince, gameRowText, gameWords, minutesFrom, whoText } from './format';
+import { fmtAgo, fmtPercent, fmtPlay, fmtSince, gameRowText, gameWords, minutesFrom, minutesUntil, whoText } from './format';
 import { t } from './i18n.svelte';
-import type { AppState, WorldView } from './types';
+import type { AppState, SendProblem, WorldView } from './types';
 
 export type ChipKind = 'ok' | 'sync' | 'wait' | 'play' | 'local' | 'fork' | 'you' | 'stale' | 'gone';
-export interface Chip { k: ChipKind; icon: string; text: string; p?: number; detail?: string; live?: boolean; arriving?: boolean }
+export interface Chip { k: ChipKind; icon: string; text: string; p?: number; detail?: string; full?: string; live?: boolean; arriving?: boolean }
 export type WorldX = WorldView & { copy_of?: { world: string; head: string; by: string } };
 
 export function newest(w: WorldView): number {
@@ -49,11 +49,44 @@ export function chipOf(w: WorldView, offline = false): Chip {
     case 'deleted_in_game':
       return { k: 'gone', icon: 'trash', text: t('Deleted in game'), detail: w.shared ? t('Comes back with the crew’s next save') : t('Earlier versions can still be played') };
     case 'two_versions': return { k: 'fork', icon: 'fork', text: t('Two versions'), detail: t('Two versions · choose one') };
+    case 'too_large': return { k: 'stale', icon: 'warn', text: t('Too large'), detail: tooLargeShort(s), full: tooLargeText(s) };
+    case 'storage_full': return { k: 'stale', icon: 'warn', text: t('Storage full'), detail: t('The crew’s storage is full'), full: t('The crew’s storage is full, so this save can’t be sent yet.') };
+    case 'send_failed': return { k: 'stale', icon: 'warn', text: t('Not sent'), detail: capFirst(problemText(s.problem)), full: capFirst(problemText(s.problem)) + '.' };
   }
 }
 
+function tooLargeShort(s: { limit_mib: number; needs_storage_update: boolean }): string {
+  return s.needs_storage_update ? t('The crew’s storage needs an update') : t('Over {limit} MB', { limit: s.limit_mib });
+}
+
+function tooLargeText(s: { limit_mib: number; needs_storage_update: boolean; updater: string | null }): string {
+  if (!s.needs_storage_update) return t('This save is bigger than the crew’s storage can take ({limit} MB). It stays on this PC and in your game, and whoever has it can host.', { limit: s.limit_mib });
+  if (s.updater) return t('The crew’s storage needs an update before it can take saves over {limit} MB. It updates itself when {creator} updates Dirt Town Sync. Your save is then sent on its own.', { limit: s.limit_mib, creator: s.updater });
+  return t('The crew’s storage needs an update before it can take saves over {limit} MB. Dirt Town Sync updates it from this PC and sends your save again every hour.', { limit: s.limit_mib });
+}
+
+export function problemText(p: SendProblem): string {
+  switch (p) {
+    case 'network': return t('no connection to the crew’s storage');
+    case 'rejected': return t('the crew’s storage refused it');
+    case 'quota': return t('the crew’s storage has reached its daily limit');
+    case 'other': return t('the crew’s storage had a problem');
+  }
+}
+
+/** When a save that could not be sent is tried again on its own. */
+export function retryText(iso: string): string {
+  const n = minutesUntil(iso);
+  return n < 1 ? t('The app tries again in a moment.') : t('The app tries again in {n} min.', { n });
+}
+
+/** The newest save is not in the crew: too large, no room, or another failure. */
+export function notSent(w: WorldView): boolean {
+  return w.state.kind === 'too_large' || w.state.kind === 'storage_full' || w.state.kind === 'send_failed';
+}
+
 export function needsAttention(w: WorldView): boolean {
-  return w.state.kind === 'playing' || w.state.kind === 'stopped_responding' || w.state.kind === 'two_versions';
+  return w.state.kind === 'playing' || w.state.kind === 'stopped_responding' || w.state.kind === 'two_versions' || notSent(w);
 }
 
 export function metaText(w: WorldView, me: string): string {

@@ -73,6 +73,10 @@ async function run(cmd: string, a: Record<string, any>): Promise<unknown> {
       c.last_played = { at: v.at, by: v.by ?? '', with: v.with, hosted: false }; c.versions = [{ ...v, current: true, on_this_pc: true, in_crew: false }];
       st.worlds.splice(st.worlds.indexOf(w) + 1, 0, c); push(); return;
     }
+    case 'send_now': {
+      const w = world(a.world); if (w.state.kind !== 'storage_full' && w.state.kind !== 'send_failed') return;
+      w.state = { kind: 'sending', fraction: 0.1 }; push(); await wait(1500); if (w.state.kind === 'sending') w.state = { kind: 'up_to_date' }; push(); return;
+    }
     case 'take_over': { const w = world(a.world); if (w.state.kind !== 'stopped_responding') return fail({ kind: 'not_allowed' }); w.state = { kind: 'you_are_playing' }; push(); return; }
     case 'choose_version': {
       const w = world(a.world); if (!w.fork) return fail({ kind: 'other', detail: 'no fork' });

@@ -145,7 +145,7 @@ pub trait Store: Send + Sync {
 pub enum StoreError { AlreadyExists, NotFound, Unauthorized, Removed, LinkRenewed, TooLarge, Rejected, Quota, Network, Other(String) }
 ```
 
-Paths are relative to the crew folder, `/`-separated, ASCII. **Own paths** of a device: `members/<device>.json`, `batons/<device>.json`. Every other path is written with `write_new` only. Contract tests (run against every adapter): write_new twice → AlreadyExists; write_own replaces; list by prefix returns exactly the paths under it; read of a missing path → NotFound; delete twice succeeds; 20 MB file round-trips; concurrent write_new of the same path from two clients → exactly one succeeds (Worker) or both bytes identical (content-addressed paths on drives).
+Paths are relative to the crew folder, `/`-separated, ASCII. **Own paths** of a device: `members/<device>.json`, `batons/<device>.json`. Every other path is written with `write_new` only. Contract tests (run against every adapter): write_new twice → AlreadyExists; write_own replaces; list by prefix returns exactly the paths under it; read of a missing path → NotFound; delete twice succeeds; 20 MB file round-trips; 60 MB file round-trips (in parts, Worker version 3; amendments); concurrent uploads in parts of the same path → exactly one succeeds; concurrent write_new of the same path from two clients → exactly one succeeds (Worker) or both bytes identical (content-addressed paths on drives).
 
 ### 5.2 Layout and file formats
 

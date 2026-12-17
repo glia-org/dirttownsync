@@ -62,6 +62,12 @@ A failed step leaves the running Worker as it was; the app tries again an hour l
 members' apps do nothing. A later change that needs a new Durable Object migration must send
 `{ old_tag: "v1", new_tag: "v2", … }` for crews already on `v1`.
 
+Version 3 (uploads and downloads in parts) needs no migration: the class, binding and tag `v1`
+stay, and the new tables (`uploads`, `upload_pieces`) are made by the class's constructor with
+`CREATE TABLE IF NOT EXISTS`, next to the crew's existing files. Crews on version 1 or 2 are
+updated the same way. Until a crew's Worker is updated, a 0.1.9 app sends single requests (up to
+20 MB) and shows a larger save as "Too large" with "the crew's storage needs an update".
+
 ## HTTP API
 
 Every request except `/v1/health`, `/v1/setup`, `/v1/join` and `/v1/preview` carries
@@ -69,14 +75,19 @@ Every request except `/v1/health`, `/v1/setup`, `/v1/join` and `/v1/preview` car
 
 | Request | Who | Answer |
 |---|---|---|
-| `GET /v1/health` | anyone | `{ app: "dirttown-crew", version }` |
+| `GET /v1/health` | anyone | `{ app: "dirttown-crew", version, max_file, part_size }` (version 3: 200 MB, 4 MB) |
 | `POST /v1/setup` `{ device, name, crew_name }` + `X-Setup-Secret` | creator, once | `201 { key, join_code }`; `403` wrong secret; `410` done |
 | `POST /v1/preview` `{ join_code }` | anyone with the code | `{ crew_name, members: [name], worlds }`; `403 bad_code`; `410 link_renewed` |
 | `POST /v1/join` `{ join_code, device, name }` | anyone with the code | `{ key, crew_name, manager }`; a device already in the crew joins again only with its current key (`Authorization`), which it keeps; otherwise `409 device_taken`; `403`, `410` as above |
 | `GET /v1/now` | member | `{ now }` (Worker clock, RFC 3339, seconds) |
 | `GET /v1/list?prefix=&after=` | member | `{ files: [{ path, size, written_at, writer }], next }`, 1000 per page |
-| `GET /v1/file?path=` | member | bytes; `404` |
-| `PUT /v1/file?path=&mode=new\|own` | member | `201`; `409 exists`; `403` someone else's own path, or `own` on a shared path; `413` above 20 MB (JSON above 64 KB); `422` path outside the layout or `.save` not starting with `DIGSAVEG` |
+| `GET /v1/file?path=` | member | bytes; `404`; `413` above 20 MB (read those in parts) |
+| `GET /v1/file?path=&part=<n>` | member | the n-th 4 MB part, with `X-Size` (the file's size) and `X-Parts` (its number of parts); `416` past the end. A Worker before version 3 ignores `part` and sends the whole file |
+| `PUT /v1/file?path=&mode=new\|own` | member | `201`; `409 exists`; `403` someone else's own path, or `own` on a shared path; `413` above 20 MB (JSON above 64 KB); `422` path outside the layout or `.save` not starting with `DIGSAVEG`; `507 storage_full` |
+| `POST /v1/upload` `{ path, mode, size, sha256 }` | member | `201 { id, part_size }`: an upload in parts; the path and mode rules of `PUT /v1/file`; `409 exists` already at the start (`new`); `413` above 200 MB (JSON above 64 KB); `400` bad size or sha256. A device's earlier, unfinished upload of the same path is dropped |
+| `PUT /v1/upload/<id>/<n>` | that device | `204`; parts in any order, again after a retry (a part already stored is kept, not replaced); each part is 4 MB but the last; `400` wrong length; `413`; `416` past the end; `422 not_a_save` (part 0 of a `.save`); `404` unknown, someone else's or expired upload; `507 storage_full` |
+| `POST /v1/upload/<id>/commit` | that device | `201`; checks every part is there (`422 incomplete`) and the sha256 of the whole file (`422 bad_sha256`, the upload is dropped), then writes it like `PUT /v1/file` in one step: of two commits for one path with `new` exactly one wins, the other gets `409 exists`; `507 storage_full` |
+| `DELETE /v1/upload/<id>` | that device | `204`: the upload and its parts are dropped |
 | `DELETE /v1/file?path=` | member | `204` (also when missing); own paths only by their device, otherwise only `worlds/*/v/*` and `worlds/*/blobs/*` |
 | `GET /v1/members` | member | `{ members: [{ device, name, manager, joined_at }] }` |
 | `GET /v1/invite` | manager | `{ join_code }`, or `null` for a manager who did not make the current code; `403` for members |
@@ -95,15 +106,24 @@ with the sha256 of their key (`devices`), the sha256 of the join code and of ear
 (`config`). The join code itself is not stored; the manager who made the current one keeps a
 copy sealed with their own device key (AES-GCM, key derived with HKDF), so only that manager
 can read it back. Key, code and setup-secret checks compare hashes in constant time.
-Uploads and downloads are one request each: 20 MB is well under the Workers request limit
-(100 MB on the free plan).
+Files up to 4 MB, and every file for a Worker before version 3, go in one request. Larger files
+go in 4 MB parts (spec amendments: saves up to 200 MB), so no request and no Worker memory holds a
+whole save: parts wait in `upload_pieces` (1 MB rows) until the commit, which hashes them one at
+a time (`crypto.DigestStream`) and copies them into `files` in one transaction. An upload not
+continued for an hour (`uploads.expires`, renewed by each part) is dropped by the Durable
+Object's alarm. A write that finds no room (`SQLITE_FULL`) answers `507 storage_full`; other
+plan limits answer `429 quota`.
 
 ## Develop and test
 
 Install the dev tools once (Windows, from WSL: `cmd.exe /c "npm install"` in this folder).
 
 - `npm test`: Worker tests on Miniflare (`test/worker.test.mjs`): setup, join, keys,
-  managers, remove, renew, files, limits, 20 MB round trip, concurrent `write_new`, paging.
+  managers, remove, renew, files, limits, 20 MB round trip, concurrent `write_new`, paging;
+  uploads and downloads in parts (25 MB, parts out of order and again, commit checks, magic in
+  the first part, 200 MB limit, concurrent commits, expiry and the alarm's cleanup, storage
+  full). Two bindings exist for these tests only: `TEST_UPLOAD_TTL_MS` (upload life) and
+  `TEST_STORAGE_BYTES` (writes past this size fail as full); the app never sets them.
 - `npm run dev`: the Worker on `http://127.0.0.1:8787` with `SETUP_SECRET=dev-setup-secret`.
 - Rust adapter against it (spec §5.1 contract tests): start a Worker with fresh state, then run
   the test with its address.

@@ -52,6 +52,13 @@ pub struct Timings {
     pub gone: Duration,
     /// A failed upgrade of a crew's storage (the creator's Worker) is tried again after this long.
     pub upgrade_retry: Duration,
+    /// A save that could not be sent is tried again after this long, then twice as long each
+    /// time up to `send_retry_long`. A save too large for the storage is checked this often
+    /// against the storage's limit.
+    pub send_retry: Duration,
+    /// When the crew's storage is full: how long until the save is tried again, then twice as
+    /// long each time up to eight times this (each try of a large save costs the storage writes).
+    pub send_retry_long: Duration,
 }
 
 impl Default for Timings {
@@ -68,6 +75,8 @@ impl Default for Timings {
             online: Duration::from_secs(600),
             gone: Duration::from_secs(30),
             upgrade_retry: Duration::from_secs(3600),
+            send_retry: Duration::from_secs(60),
+            send_retry_long: Duration::from_secs(600),
         }
     }
 }
@@ -234,6 +243,22 @@ enum Pending {
     CantPlace { from: String, needs_update: bool },
 }
 
+/// A world's save that could not be sent, and when it is tried again (never given up while the
+/// save is the world's newest).
+#[derive(Debug, Clone)]
+struct SendFailure {
+    sha: String,
+    size: u64,
+    error: StoreError,
+    /// Failed tries in a row, for the back-off.
+    tries: u32,
+    next: Instant,
+    /// `next` by the clock, for the window.
+    retry_at: DateTime<Utc>,
+    /// What the storage takes, when the save was too large for it.
+    limit: Option<FileLimit>,
+}
+
 /// A save read and ready to travel; owns everything the network part needs.
 struct UploadJob {
     world: String,
@@ -293,9 +318,9 @@ struct Inner {
     started: bool,
     /// `save: loaded` lines seen so far (a placing planned before a load is not written).
     loads: u64,
-    /// World → the save content that the storage refused for that world itself (too large,
-    /// rejected); not sent again until the save changes.
-    send_failed: HashMap<String, String>,
+    /// World → its newest save that could not be sent, tried again later (or at once when it
+    /// changes, or with `send_now`).
+    send_failed: HashMap<String, SendFailure>,
 }
 
 impl Inner {
@@ -434,8 +459,10 @@ fn stamp(e: &Entry) -> String {
 
 /// Errors that concern one world's file, not whether the crew can be reached.
 fn world_problem(e: &StoreError) -> bool {
-    matches!(e, StoreError::TooLarge | StoreError::Rejected | StoreError::NotFound)
+    matches!(e, StoreError::TooLarge | StoreError::Rejected | StoreError::NotFound | StoreError::StorageFull)
 }
+
+const MIB: u64 = 1024 * 1024;
 
 fn store_action_err(e: StoreError) -> ActionError {
     match e {
@@ -1054,12 +1081,41 @@ impl Engine {
             if info.sha256 == w.last_sha256 || info.header.is_none() || info.changed_at.elapsed() < self.cfg.timings.settle {
                 continue;
             }
-            if g.send_failed.get(&w.world) == Some(&info.sha256) {
-                continue; // refused for this world; sent again once the save changes
-            }
             // Not before the crew was read once since the start: its versions decide below.
             if Self::store_of(&g, &crew).is_none() || g.crews[&crew].cache.store_now.is_none() {
                 continue;
+            }
+            // A save that could not be sent waits for its next try; one too large for the
+            // storage is tried once the storage's limit allows it.
+            if let Some(f) = g.send_failed.get(&w.world).filter(|f| f.sha == info.sha256) {
+                if f.next > Instant::now() {
+                    continue;
+                }
+                if f.error == StoreError::TooLarge {
+                    let (world, size, store) = (w.world.clone(), f.size, Self::store_of(&g, &crew).unwrap());
+                    drop(g);
+                    let limit = store.file_limit().await;
+                    let mut g = self.inner.lock().await;
+                    match limit {
+                        Ok(l) if l.max >= size => {
+                            applog::info(&format!("world {world}: the crew's storage takes {} MB now; sending the save", l.max / MIB));
+                            g.send_failed.remove(&world);
+                            i -= 1; // this world again, now to send it
+                        }
+                        r => {
+                            let next = self.cfg.timings.send_retry;
+                            if let Some(f) = g.send_failed.get_mut(&world) {
+                                f.next = Instant::now() + next;
+                                f.retry_at = now() + CDuration::from_std(next).unwrap_or_default();
+                                if let Ok(l) = r {
+                                    f.limit = Some(l);
+                                }
+                            }
+                            self.publish(&mut g);
+                        }
+                    }
+                    continue;
+                }
             }
             let known = g.crews[&crew]
                 .cache
@@ -1099,27 +1155,64 @@ impl Engine {
             };
             drop(g);
             let r = Self::upload_run(&job).await;
+            // Too large: what the storage takes, for the window (before the lock).
+            let limit = match &r {
+                Err(StoreError::TooLarge) => job.store.file_limit().await.ok(),
+                _ => None,
+            };
             let mut g = self.inner.lock().await;
             let (world, sha) = (job.world.clone(), job.sha.clone());
             let (crew_id, tick, size) = (job.crew.clone(), job.tick, job.bytes.len());
             match self.upload_finish(&mut g, job, r) {
                 Ok(()) => {
                     applog::info(&format!("sent world {world} to crew {crew_id}: tick {tick}, {} KB", size / 1024));
-                    g.send_failed.remove(&world);
+                    if g.send_failed.remove(&world).is_some() {
+                        applog::info(&format!("world {world}: the save that could not be sent is in the crew now"));
+                    }
                 }
-                // A problem of this save (too large, refused), not of the crew: the crew stays
-                // reachable for every other world, and this save isn't sent again unchanged.
-                Err(e) if world_problem(&e) => {
-                    applog::error(&format!("the crew's storage refused world {world}: {e}"));
-                    g.send_failed.insert(world, sha);
-                }
+                Err(e @ (StoreError::Removed | StoreError::LinkRenewed)) => self.store_failed(&mut g, &crew, e),
+                // A problem of this save (too large, refused, no room), not of the crew: the crew
+                // stays reachable for every other world. Either way the save is tried again later.
                 Err(e) => {
-                    applog::warn(&format!("could not send world {world}: {e}"));
-                    self.store_failed(&mut g, &crew, e)
+                    self.send_failed(&mut g, &world, sha, size as u64, e.clone(), limit);
+                    if !world_problem(&e) {
+                        self.store_failed(&mut g, &crew, e)
+                    }
                 }
             }
             self.publish(&mut g);
         }
+    }
+
+    /// Records that the world's save `sha` could not be sent, and when to try again: a full
+    /// storage after `send_retry_long`, doubled with each failure up to eight times that; a save
+    /// too large after `send_retry` (checked against the limit); anything else after
+    /// `send_retry`, doubled with each failure up to `send_retry_long`.
+    /// Logged when the reason is new for this save.
+    fn send_failed(&self, g: &mut Inner, world: &str, sha: String, size: u64, error: StoreError, limit: Option<FileLimit>) {
+        let t = &self.cfg.timings;
+        let prev = g.send_failed.get(world).filter(|f| f.sha == sha);
+        let tries = prev.map_or(0, |f| f.tries).saturating_add(1);
+        let wait = match error {
+            StoreError::StorageFull => t.send_retry_long.saturating_mul(1 << (tries - 1).min(3)),
+            StoreError::TooLarge => t.send_retry,
+            _ => t.send_retry.saturating_mul(1 << (tries - 1).min(10)).min(t.send_retry_long.max(t.send_retry)),
+        };
+        if prev.is_none_or(|f| f.error != error) {
+            let what = match (&error, limit) {
+                (StoreError::TooLarge, Some(l)) => format!(
+                    "too large ({} MB, the crew's storage takes {} MB{})",
+                    size / MIB,
+                    l.max / MIB,
+                    if l.needs_update { " until it is updated" } else { "" }
+                ),
+                (e, _) => e.to_string(),
+            };
+            applog::warn(&format!("could not send world {world} ({} KB): {what}; trying again in {} s", size / 1024, wait.as_secs()));
+        }
+        let limit = limit.or(prev.and_then(|f| f.limit));
+        let f = SendFailure { sha, size, error, tries, next: Instant::now() + wait, retry_at: now() + CDuration::from_std(wait).unwrap_or_default(), limit };
+        g.send_failed.insert(world.to_string(), f);
     }
 
     /// Reads the world's slot and marks the world as sending. `None`: nothing to do.
@@ -1230,7 +1323,11 @@ impl Engine {
         if let Some(w) = g.worlds.iter().find(|w| w.world == c.world && w.crew.as_deref() == Some(c.crew.as_str())) {
             let sending = matches!(g.transfers.get(&w.world), Some(WorldState::Sending { .. }));
             let unsent = w.slot.as_ref().and_then(|s| g.slots.get(s)).is_some_and(|i| {
-                i.sha256 != w.last_sha256 && i.header.is_some() && g.send_failed.get(&w.world) != Some(&i.sha256)
+                // A save the storage refuses (too large, no room) doesn't hold the claim; one that
+                // waits for the connection does.
+                i.sha256 != w.last_sha256
+                    && i.header.is_some()
+                    && g.send_failed.get(&w.world).is_none_or(|f| f.sha != i.sha256 || !world_problem(&f.error))
             });
             if sending || unsent {
                 return Some((c.crew.clone(), c.world.clone()));
@@ -1561,9 +1658,17 @@ impl Engine {
         for (id, address, token) in due {
             let Some(conn) = self.connector(address.kind) else { continue };
             match conn.upgrade(&address, &token).await {
-                Ok(_) => {
-                    if let Some(c) = self.inner.lock().await.crews.get_mut(&id) {
+                Ok(upgraded) => {
+                    let mut g = self.inner.lock().await;
+                    if let Some(c) = g.crews.get_mut(&id) {
                         c.upgrade_at = None;
+                    }
+                    // The updated storage may take saves that were too large: check them now.
+                    if upgraded {
+                        let worlds: HashSet<String> = g.worlds.iter().filter(|w| w.crew.as_deref() == Some(id.as_str())).map(|w| w.world.clone()).collect();
+                        for (_, f) in g.send_failed.iter_mut().filter(|(w, f)| worlds.contains(*w) && f.error == StoreError::TooLarge) {
+                            f.next = Instant::now();
+                        }
                     }
                 }
                 Err(e) => applog::error(&format!("could not upgrade the storage of crew {id}: {e}")),
@@ -1924,6 +2029,33 @@ impl Engine {
         }
     }
 
+    /// What the window shows for a save that could not be sent.
+    fn failure_state(&self, g: &Inner, w: &LocalWorld, f: &SendFailure) -> WorldState {
+        let retry_at = fmt_time(f.retry_at);
+        match &f.error {
+            StoreError::TooLarge => {
+                // Unknown limit (the storage didn't say): just below this save.
+                let l = f.limit.unwrap_or(FileLimit { max: f.size.saturating_sub(1), needs_update: false });
+                let crew = w.crew.as_ref().and_then(|c| g.crews.get(c));
+                let updater = crew.filter(|c| !c.record.address.created_by_me).map(|c| {
+                    let by = c.cache.crew_file.as_ref().map(|f| f.created_by.clone()).unwrap_or_default();
+                    g.member_name(c, &by)
+                });
+                WorldState::TooLarge { limit_mib: (l.max.min(u32::MAX as u64 * MIB) / MIB) as u32, needs_storage_update: l.needs_update, updater }
+            }
+            StoreError::StorageFull => WorldState::StorageFull { retry_at },
+            e => WorldState::SendFailed {
+                problem: match e {
+                    StoreError::Network => SendProblem::Network,
+                    StoreError::Rejected | StoreError::Unauthorized | StoreError::NotFound | StoreError::AlreadyExists => SendProblem::Rejected,
+                    StoreError::Quota => SendProblem::Quota,
+                    _ => SendProblem::Other,
+                },
+                retry_at,
+            },
+        }
+    }
+
     fn world_view(&self, g: &Inner, w: &LocalWorld, lang: Language, game_lang: Language, t: DateTime<Utc>) -> (Option<DateTime<Utc>>, WorldView) {
         let (name, name_is_suggested) = g.display_name(w, lang);
         let slot = w.slot.as_ref().and_then(|s| g.slots.get(s));
@@ -1945,8 +2077,11 @@ impl Engine {
                     .collect(),
             }
         });
+        let failed = g.send_failed.get(&w.world).filter(|f| w.crew.is_some() && slot.is_some_and(|s| s.sha256 == f.sha));
         let state = if let Some(s) = g.transfers.get(&w.world) {
             s.clone()
+        } else if let Some(f) = failed {
+            self.failure_state(g, w, f)
         } else if fork.is_some() {
             WorldState::TwoVersions
         } else if let Some(h) = holder.as_ref().filter(|h| h.device != g.device) {
@@ -2179,6 +2314,7 @@ impl Engine {
         lw.crew = None;
         lw.last_version = None;
         g.pending.remove(world);
+        g.send_failed.remove(world);
         g.save_worlds();
         if g.claim.as_ref().is_some_and(|c| c.world == world) {
             g.claim.as_mut().unwrap().taken_over_at = None;
@@ -2410,6 +2546,20 @@ impl Backend for Engine {
         });
         self.sync_renewal(&g);
         self.publish(&mut g);
+        Ok(())
+    }
+
+    async fn send_now(&self, world: &str) -> Result<(), ActionError> {
+        let mut g = self.inner.lock().await;
+        Self::find_world(&g, world)?;
+        if let Some(f) = g.send_failed.get_mut(world) {
+            f.next = Instant::now();
+            f.retry_at = now();
+        }
+        self.publish(&mut g);
+        drop(g);
+        // The watcher sends it at its next round; a crew that was unreachable is asked at once.
+        self.poke.notify_one();
         Ok(())
     }
 

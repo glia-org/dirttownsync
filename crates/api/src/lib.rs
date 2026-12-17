@@ -41,8 +41,12 @@ pub enum StoreError {
     TooLarge,
     #[error("rejected")]
     Rejected,
+    /// A limit of the storage's plan other than space, e.g. requests per day.
     #[error("storage quota reached")]
     Quota,
+    /// The storage has no room left for the file.
+    #[error("storage full")]
+    StorageFull,
     #[error("network")]
     Network,
     #[error("{0}")]
@@ -61,6 +65,20 @@ pub trait Store: Send + Sync {
     async fn delete(&self, path: &str) -> Result<(), StoreError>;
     /// The storage's current time (RFC 3339), for judging claims (amendments: clocks).
     async fn now(&self) -> Result<String, StoreError>;
+    /// The largest file the storage takes right now (writes above it fail with `TooLarge`).
+    async fn file_limit(&self) -> Result<FileLimit, StoreError> {
+        Ok(FileLimit { max: u64::MAX, needs_update: false })
+    }
+}
+
+/// How large a file a storage takes.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FileLimit {
+    /// Bytes.
+    pub max: u64,
+    /// The storage runs older code that takes less than this app could send; it takes more once
+    /// it is updated (a Cloudflare crew's Worker, by the creator's app).
+    pub needs_update: bool,
 }
 
 // ---------------------------------------------------------------- what the window shows
@@ -158,10 +176,34 @@ pub enum WorldState {
     /// `needs_update` this PC's game is older ("Newer save waits for a game update"), else
     /// another check failed (`extra.cant_place`).
     CantPlace { from: String, needs_update: bool },
+    /// The newest save is over what the crew's storage takes (`limit_mib`). With
+    /// `needs_storage_update` the storage runs older code with a lower limit; it is updated by
+    /// the app of `updater` (the crew's creator; `None`: this PC). Sent on its own once the
+    /// limit allows it.
+    TooLarge { limit_mib: u32, needs_storage_update: bool, updater: Option<String> },
+    /// The newest save could not be sent because the crew's storage is full; tried again at
+    /// `retry_at`.
+    StorageFull { retry_at: String },
+    /// The newest save could not be sent for another reason; tried again at `retry_at`, or at
+    /// once with `send_now`.
+    SendFailed { problem: SendProblem, retry_at: String },
     /// The save was deleted in the game. The world stays listed with its earlier versions (the
     /// game's backups and, if shared, the crew's) until it is removed from the list; a shared
     /// world is placed again when a newer version arrives.
     DeletedInGame,
+}
+
+/// Why a save could not be sent (`WorldState::SendFailed`).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SendProblem {
+    /// No connection to the crew's storage (after retries).
+    Network,
+    /// The storage refused the save.
+    Rejected,
+    /// A limit of the storage's plan (requests per day).
+    Quota,
+    Other,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -350,6 +392,8 @@ pub trait Backend: Send + Sync {
     async fn restore_version(&self, world: &str, version: &str) -> Result<(), ActionError>;
     async fn take_over(&self, world: &str) -> Result<(), ActionError>;
     async fn choose_version(&self, world: &str, head: &str) -> Result<(), ActionError>;
+    /// Tries again at once to send a world's newest save that could not be sent.
+    async fn send_now(&self, world: &str) -> Result<(), ActionError>;
 
     /// Deploys the crew Worker to the creator's Cloudflare account; returns the invite link.
     /// Reports steps through `EventSink::progress` with op `create_crew`.

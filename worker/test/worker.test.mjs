@@ -14,19 +14,19 @@ const SHA = "a".repeat(64);
 let mf;
 let keyA, keyB, keyC, code;
 
-function fresh() {
+function fresh(extra = {}) {
   return new Miniflare(
     convertV4MiniflareOptions({
       modules: true,
       scriptPath: fileURLToPath(new URL("../src/worker.js", import.meta.url)),
       compatibilityDate: "2025-06-01",
       durableObjects: { CREW: { className: "Crew", useSQLite: true } },
-      bindings: { SETUP_SECRET: SECRET },
+      bindings: { SETUP_SECRET: SECRET, ...extra },
     }),
   );
 }
 
-async function call(method, path, { key, body, headers = {}, raw } = {}) {
+async function call(method, path, { key, body, headers = {}, raw, on } = {}) {
   const h = { ...headers };
   if (key) h.Authorization = `Bearer ${key}`;
   let b;
@@ -35,17 +35,17 @@ async function call(method, path, { key, body, headers = {}, raw } = {}) {
     b = JSON.stringify(body);
     h["Content-Type"] = "application/json";
   }
-  const res = await mf.dispatchFetch(BASE + path, { method, headers: h, body: b });
+  const res = await (on || mf).dispatchFetch(BASE + path, { method, headers: h, body: b });
   const buf = new Uint8Array(await res.arrayBuffer());
   let json = null;
   try {
     json = JSON.parse(new TextDecoder().decode(buf));
   } catch (_) {}
-  return { status: res.status, json, bytes: buf };
+  return { status: res.status, json, bytes: buf, headers: res.headers };
 }
 
-const put = (key, path, data, mode = "new") =>
-  call("PUT", `/v1/file?path=${encodeURIComponent(path)}&mode=${mode}`, { key, raw: data });
+const put = (key, path, data, mode = "new", on) =>
+  call("PUT", `/v1/file?path=${encodeURIComponent(path)}&mode=${mode}`, { key, raw: data, on });
 const get = (key, path) => call("GET", `/v1/file?path=${encodeURIComponent(path)}`, { key });
 const del = (key, path) => call("DELETE", `/v1/file?path=${encodeURIComponent(path)}`, { key });
 const enc = (s) => new TextEncoder().encode(s);
@@ -321,7 +321,249 @@ test("a removed member can't come back with the link they had", async () => {
   assert.equal((await call("GET", "/v1/invite", { key: keyA })).json.join_code, fresh);
 });
 
-test("health reports the Worker version", async () => {
+test("health reports the Worker version and its limits", async () => {
   const r = await call("GET", "/v1/health");
-  assert.equal(r.json.version, 2);
+  assert.equal(r.json.version, 3);
+  assert.equal(r.json.max_file, 200 * MB);
+  assert.equal(r.json.part_size, PART);
+});
+
+// ---------------------------------------------------------------- uploads and downloads in parts (v3)
+
+const MB = 1024 * 1024;
+const PART = 4 * MB;
+const sha256 = async (bytes) => Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
+const blobPath = (c) => `worlds/W5/blobs/${c.repeat(64)}.save`;
+const begin = (key, path, data, extra = {}, on) =>
+  sha256(data).then((sha) => call("POST", "/v1/upload", { key, on, body: { path, mode: "new", size: data.length, sha256: sha, ...extra } }));
+const part = (key, id, n, bytes, on) => call("PUT", `/v1/upload/${id}/${n}`, { key, raw: bytes, on });
+const commit = (key, id, on) => call("POST", `/v1/upload/${id}/commit`, { key, on });
+const partsOf = (data) => {
+  const out = [];
+  for (let at = 0; at < data.length; at += PART) out.push(data.subarray(at, at + PART));
+  return out;
+};
+async function upload(key, path, data, on) {
+  const b = await begin(key, path, data, {}, on);
+  assert.equal(b.status, 201, JSON.stringify(b.json));
+  const ps = partsOf(data);
+  for (let n = 0; n < ps.length; n++) assert.equal((await part(key, b.json.id, n, ps[n], on)).status, 204);
+  return commit(key, b.json.id, on);
+}
+async function download(key, path, on) {
+  const first = await call("GET", `/v1/file?path=${encodeURIComponent(path)}&part=0`, { key, on });
+  if (first.status !== 200) return first;
+  const n = Number(first.headers.get("X-Parts"));
+  const chunks = [first.bytes];
+  for (let i = 1; i < n; i++) chunks.push((await call("GET", `/v1/file?path=${encodeURIComponent(path)}&part=${i}`, { key, on })).bytes);
+  return { status: 200, size: Number(first.headers.get("X-Size")), parts: n, bytes: Buffer.concat(chunks) };
+}
+
+test("a 25 MB save goes up and down in parts, parts in any order and sent again", async () => {
+  const data = save(25 * MB + 123);
+  const path = blobPath("e");
+  const b = await begin(keyA, path, data);
+  assert.equal(b.status, 201);
+  assert.equal(b.json.part_size, PART);
+  const ps = partsOf(data);
+  assert.equal(ps.length, 7);
+  // last part first, one part twice (a retry), the first part last
+  for (const n of [6, 3, 1, 2, 3, 4, 5, 0]) assert.equal((await part(keyA, b.json.id, n, ps[n])).status, 204);
+  // not visible before the commit
+  assert.equal((await get(keyB, path)).status, 404);
+  assert.equal((await commit(keyA, b.json.id)).status, 201);
+  // the upload is gone after its commit
+  assert.equal((await commit(keyA, b.json.id)).status, 404);
+  const r = await download(keyB, path);
+  assert.equal(r.parts, 7);
+  assert.equal(r.size, data.length);
+  assert.ok(r.bytes.equals(Buffer.from(data)));
+  const l = await call("GET", `/v1/list?prefix=${encodeURIComponent(path)}`, { key: keyB });
+  assert.equal(l.json.files[0].size, data.length);
+  assert.equal(l.json.files[0].writer, A);
+  // a version-2 client's single GET: refused above 20 MB (the whole file in one answer)
+  const single = await get(keyB, path);
+  assert.equal(single.status, 413);
+  assert.equal(single.json.error, "too_large");
+  // parts past the end
+  assert.equal((await call("GET", `/v1/file?path=${encodeURIComponent(path)}&part=7`, { key: keyB })).status, 416);
+  // and write_new semantics: the path exists now
+  assert.equal((await begin(keyB, path, data)).status, 409);
+});
+
+test("files up to 20 MB still work with single requests (version-2 clients), and in parts too", async () => {
+  const data = save(9 * MB);
+  const path = blobPath("f");
+  assert.equal((await put(keyB, path, data)).status, 201);
+  const whole = await get(keyA, path);
+  assert.equal(whole.headers.get("X-Parts"), null);
+  assert.ok(Buffer.from(whole.bytes).equals(Buffer.from(data)));
+  const parts = await download(keyA, path);
+  assert.equal(parts.parts, 3);
+  assert.ok(parts.bytes.equals(Buffer.from(data)));
+  // a file written in parts reads with one request when small enough
+  const small = save(5 * MB);
+  assert.equal((await upload(keyA, blobPath("0"), small)).status, 201);
+  assert.ok(Buffer.from((await get(keyB, blobPath("0"))).bytes).equals(Buffer.from(small)));
+  // a single PUT stays limited to 20 MB (exactly 20 MB works: earlier test)
+  assert.equal((await put(keyA, blobPath("1"), save(20 * MB + 1))).status, 413);
+});
+
+test("begin checks path, own paths, mode, size limits and the sha256's form", async () => {
+  const data = save(5 * MB);
+  assert.equal((await begin(keyA, "elsewhere/x.save", data)).status, 422);
+  assert.equal((await begin(keyB, `members/${A}.json`, enc("{}"), { mode: "own" })).status, 403);
+  assert.equal((await begin(keyB, "worlds/W5/world.json", enc("{}"), { mode: "own" })).status, 403);
+  assert.equal((await begin(keyA, blobPath("2"), data, { mode: "replace" })).status, 400);
+  assert.equal((await begin(keyA, blobPath("2"), data, { sha256: "ABC" })).status, 400);
+  assert.equal((await begin(keyA, blobPath("2"), data, { size: 0 })).status, 400);
+  // 200 MB is the limit (declared size; no data needed)
+  let r = await begin(keyA, blobPath("2"), data, { size: 200 * MB + 1 });
+  assert.equal(r.status, 413);
+  assert.equal(r.json.error, "too_large");
+  r = await begin(keyA, blobPath("2"), data, { size: 200 * MB });
+  assert.equal(r.status, 201);
+  assert.equal((await call("DELETE", `/v1/upload/${r.json.id}`, { key: keyA })).status, 204);
+  assert.equal((await part(keyA, r.json.id, 0, data.subarray(0, PART))).status, 404, "aborted");
+  // JSON files stay at 64 KB
+  assert.equal((await begin(keyA, "worlds/W5/name/x.json", enc("{}"), { size: 64 * 1024 + 1 })).status, 413);
+  // no key, no upload
+  assert.equal((await call("POST", "/v1/upload", { body: { path: blobPath("2"), size: 1, sha256: SHA } })).status, 401);
+});
+
+test("parts: the first part of a save must start with DIGSAVEG, sizes must fit, uploads are per device", async () => {
+  const bad = save(9 * MB);
+  bad.set(enc("NOTASAVE"));
+  let b = await begin(keyA, blobPath("3"), bad);
+  // the later parts are taken, the first is refused
+  assert.equal((await part(keyA, b.json.id, 2, partsOf(bad)[2])).status, 204);
+  let r = await part(keyA, b.json.id, 0, partsOf(bad)[0]);
+  assert.equal(r.status, 422);
+  assert.equal(r.json.error, "not_a_save");
+  assert.equal((await commit(keyA, b.json.id)).json.error, "incomplete");
+
+  const data = save(9 * MB);
+  b = await begin(keyA, blobPath("4"), data);
+  const id = b.json.id;
+  const ps = partsOf(data);
+  assert.equal((await part(keyA, id, 0, ps[0].subarray(1))).status, 400, "short part");
+  assert.equal((await part(keyA, id, 2, ps[1])).status, 413, "last part too long");
+  assert.equal((await part(keyA, id, 3, ps[2])).status, 416, "past the end");
+  assert.equal((await part(keyB, id, 0, ps[0])).status, 404, "another device's upload");
+  assert.equal((await commit(keyB, id)).status, 404);
+  assert.equal((await part(keyA, id, 0, ps[0])).status, 204);
+  assert.equal((await part(keyA, id, 1, ps[1])).status, 204);
+  r = await commit(keyA, id);
+  assert.equal(r.status, 422);
+  assert.equal(r.json.error, "incomplete");
+  assert.equal((await part(keyA, id, 2, ps[2])).status, 204);
+  assert.equal((await commit(keyA, id)).status, 201);
+});
+
+test("commit checks the sha256 of the whole file", async () => {
+  const data = save(6 * MB);
+  const b = await begin(keyA, blobPath("5"), data, { sha256: "0".repeat(64) });
+  const ps = partsOf(data);
+  for (let n = 0; n < ps.length; n++) await part(keyA, b.json.id, n, ps[n]);
+  const r = await commit(keyA, b.json.id);
+  assert.equal(r.status, 422);
+  assert.equal(r.json.error, "bad_sha256");
+  assert.equal((await get(keyA, blobPath("5"))).status, 404);
+  // and the upload is dropped
+  assert.equal((await commit(keyA, b.json.id)).status, 404);
+});
+
+test("a part once stored stays: a resent part never replaces it (so the commit copies what it hashed)", async () => {
+  // 8 MB: an exact multiple of the part size, two full parts
+  const data = save(2 * PART);
+  const path = blobPath("7");
+  const b = await begin(keyA, path, data);
+  const ps = partsOf(data);
+  assert.equal(ps.length, 2);
+  assert.equal((await part(keyA, b.json.id, 0, ps[0])).status, 204);
+  assert.equal((await part(keyA, b.json.id, 1, ps[1])).status, 204);
+  // the same part again with other bytes of the right length (a commit may be hashing meanwhile)
+  const other = new Uint8Array(ps[1]);
+  other.fill(9, 0, 1000);
+  assert.equal((await part(keyA, b.json.id, 1, other)).status, 204);
+  assert.equal((await commit(keyA, b.json.id)).status, 201);
+  const r = await download(keyB, path);
+  assert.equal(r.parts, 2);
+  assert.ok(r.bytes.equals(Buffer.from(data)));
+});
+
+test("concurrent commits for one path: exactly one wins, the file is the winner's", async () => {
+  for (let round = 0; round < 3; round++) {
+    const path = `worlds/W6/blobs/${String(round).repeat(64)}.save`;
+    const da = save(5 * MB);
+    const db = save(5 * MB);
+    db.fill(7, 100, 200);
+    const ia = (await begin(keyA, path, da)).json.id;
+    const ib = (await begin(keyB, path, db)).json.id;
+    for (const [k, id, d] of [[keyA, ia, da], [keyB, ib, db]]) {
+      const ps = partsOf(d);
+      for (let n = 0; n < ps.length; n++) assert.equal((await part(k, id, n, ps[n])).status, 204);
+    }
+    const [ra, rb] = await Promise.all([commit(keyA, ia), commit(keyB, ib)]);
+    assert.deepEqual([ra.status, rb.status].sort(), [201, 409]);
+    const winner = ra.status === 201 ? da : db;
+    assert.ok(Buffer.from((await download(keyA, path)).bytes).equals(Buffer.from(winner)));
+  }
+  // a single PUT and a commit race the same way
+  const path = `worlds/W6/blobs/${"9".repeat(64)}.save`;
+  const d = save(5 * MB);
+  const id = (await begin(keyA, path, d)).json.id;
+  for (const [n, p] of partsOf(d).entries()) await part(keyA, id, n, p);
+  const [rc, rp] = await Promise.all([commit(keyA, id), put(keyB, path, save(100))]);
+  assert.deepEqual([rc.status, rp.status].sort(), [201, 409]);
+});
+
+// A crew Worker with a short upload life and a small storage (test bindings).
+async function smallCrew(bindings) {
+  const m = fresh(bindings);
+  await m.ready;
+  const r = await call("POST", "/v1/setup", { on: m, headers: { "X-Setup-Secret": SECRET }, body: { device: A, name: "Anna", crew_name: "Tiny" } });
+  return { m, key: r.json.key };
+}
+
+test("abandoned uploads expire, and their space is freed without further requests", async () => {
+  const { m, key } = await smallCrew({ TEST_UPLOAD_TTL_MS: "300", TEST_STORAGE_BYTES: String(7 * MB) });
+  try {
+    const data = save(9 * MB);
+    let b = await begin(key, blobPath("a"), data, {}, m);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal((await part(key, b.json.id, 0, partsOf(data)[0], m)).status, 404, "expired");
+    // an abandoned upload with a part in it: the alarm drops it about a second after it expires
+    b = await begin(key, blobPath("b"), data, {}, m);
+    assert.equal((await part(key, b.json.id, 0, partsOf(data)[0], m)).status, 204);
+    assert.equal((await put(key, blobPath("c"), save(4 * MB), "new", m)).status, 507, "storage holds the abandoned part");
+    await new Promise((r) => setTimeout(r, 2500));
+    assert.equal((await put(key, blobPath("c"), save(4 * MB), "new", m)).status, 201, "space freed");
+  } finally {
+    await m.dispose();
+  }
+});
+
+test("a full storage answers 507 storage_full for single writes, parts and commits", async () => {
+  const { m, key } = await smallCrew({ TEST_STORAGE_BYTES: String(10 * MB) });
+  try {
+    let r = await put(key, blobPath("a"), save(11 * MB), "new", m);
+    assert.equal(r.status, 507);
+    assert.equal(r.json.error, "storage_full");
+    const data = save(9 * MB);
+    const b = await begin(key, blobPath("b"), data, {}, m);
+    const ps = partsOf(data);
+    for (let n = 0; n < ps.length; n++) assert.equal((await part(key, b.json.id, n, ps[n], m)).status, 204);
+    r = await commit(key, b.json.id, m);
+    assert.equal(r.status, 507, "the file and its upload would not fit at once");
+    assert.equal(r.json.error, "storage_full");
+    // the upload stays and can be committed once there is room; parts beyond the room are refused
+    const b2 = await begin(key, blobPath("c"), save(5 * MB), {}, m);
+    r = await part(key, b2.json.id, 0, partsOf(save(5 * MB))[0], m);
+    assert.equal(r.status, 507);
+    // reads still work when full
+    assert.equal((await call("GET", "/v1/list?prefix=", { key, on: m })).status, 200);
+  } finally {
+    await m.dispose();
+  }
 });

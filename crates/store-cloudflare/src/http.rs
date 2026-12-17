@@ -38,13 +38,19 @@ impl HttpRequest {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct HttpResponse {
     pub status: u16,
     pub body: Vec<u8>,
+    /// Only the headers the crate reads (names in lower case): `x-size`, `x-parts`.
+    pub headers: Vec<(String, String)>,
 }
 
 impl HttpResponse {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+    }
+
     pub fn json(&self) -> serde_json::Value {
         serde_json::from_slice(&self.body).unwrap_or(serde_json::Value::Null)
     }
@@ -65,7 +71,7 @@ impl ReqwestHttp {
         let client = reqwest::Client::builder()
             .dns_resolver(std::sync::Arc::new(DohFirst::new()))
             .connect_timeout(Duration::from_secs(15))
-            // a 20 MB save on a slow upload line
+            // a 4 MB part of a save on a slow upload line
             .timeout(Duration::from_secs(600))
             .user_agent(concat!("dirttown-sync/", env!("CARGO_PKG_VERSION")))
             .build()
@@ -87,7 +93,10 @@ impl Http for ReqwestHttp {
         let mut b = self.client.request(method, &req.url);
         // Small calls (listing, the time, member and version files) get a short limit, so one
         // stalled request can't hold up the crew checks for minutes; saves keep the long one.
-        let carries_save = req.body.len() > 256 * 1024 || req.url.contains("blobs%2F") || req.url.contains("blobs/");
+        let carries_save = req.body.len() > 256 * 1024
+            || req.url.contains("blobs%2F")
+            || req.url.contains("blobs/")
+            || req.url.contains("/v1/upload/");
         if !carries_save {
             b = b.timeout(Duration::from_secs(30));
         }
@@ -99,8 +108,12 @@ impl Http for ReqwestHttp {
         }
         let res = b.send().await.map_err(|e| e.to_string())?;
         let status = res.status().as_u16();
+        let headers = ["x-size", "x-parts"]
+            .iter()
+            .filter_map(|n| res.headers().get(*n).and_then(|v| v.to_str().ok()).map(|v| (n.to_string(), v.to_string())))
+            .collect();
         let body = res.bytes().await.map_err(|e| e.to_string())?.to_vec();
-        Ok(HttpResponse { status, body })
+        Ok(HttpResponse { status, body, headers })
     }
 }
 
@@ -166,7 +179,7 @@ pub mod fake {
     }
 
     pub fn ok(status: u16, body: serde_json::Value) -> Result<HttpResponse, String> {
-        Ok(HttpResponse { status, body: serde_json::to_vec(&body).unwrap() })
+        Ok(HttpResponse { status, body: serde_json::to_vec(&body).unwrap(), headers: vec![] })
     }
 }
 

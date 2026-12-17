@@ -712,6 +712,79 @@
    "state": {
     "kind": "you_are_playing"
    }
+  },
+  {
+   "name_is_suggested": false,
+   "slot": "valley_3",
+   "crew": "sunday-diggers",
+   "shared": true,
+   "last_played": {
+    "at": "2026-12-13T09:20:00Z",
+    "by": "Paul",
+    "with": [],
+    "hosted": false
+   },
+   "play_ticks": 6714000,
+   "size": 214000000,
+   "game_row": {
+    "saved": "VOR 1 H",
+    "size": "214 MB",
+    "play": "31 h 5 min"
+   },
+   "game_version": "0.2.0",
+   "mods": [
+    {
+     "id": "big_excavator",
+     "name": "Big Excavator",
+     "fingerprint": "be01",
+     "workshop_item": 3300001
+    },
+    {
+     "id": "road_kit",
+     "name": "Road Kit",
+     "fingerprint": "rk01",
+     "workshop_item": 3300002
+    }
+   ],
+   "versions": [
+    {
+     "id": "quarry-0",
+     "at": "2026-12-13T10:16:00Z",
+     "by": "Anna",
+     "with": [
+      "Ben"
+     ],
+     "play_ticks": 2264400,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": true
+    },
+    {
+     "id": "quarry-1",
+     "at": "2026-12-11T22:05:00Z",
+     "by": "Anna",
+     "with": [
+      "Ben",
+      "Paul"
+     ],
+     "play_ticks": 2174400,
+     "on_this_pc": true,
+     "in_crew": true,
+     "current": false
+    }
+   ],
+   "warnings": [],
+   "fork": null,
+   "world": "w-quarry",
+   "name": "Valley – quarry",
+   "site": "valley",
+   "site_title": "Valley",
+   "state": {
+    "kind": "too_large",
+    "limit_mib": 200,
+    "needs_storage_update": false,
+    "updater": null
+   }
   }
  ],
  "crews": [

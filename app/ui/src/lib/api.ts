@@ -32,6 +32,7 @@ export const api = {
   restoreVersion: (world: string, version: string) => call<void>('restore_version', { world, version }),
   takeOver: (world: string) => call<void>('take_over', { world }),
   chooseVersion: (world: string, head: string) => call<void>('choose_version', { world, head }),
+  sendNow: (world: string) => call<void>('send_now', { world }),
   createCrewCloudflare: (name: string, apiToken: string) => call<string>('create_crew_cloudflare', { name, apiToken }),
   createCrewFolder: (name: string, folder: string) => call<string>('create_crew_folder', { name, folder }),
   previewJoin: (link: string) => call<JoinPreview>('preview_join', { link }),

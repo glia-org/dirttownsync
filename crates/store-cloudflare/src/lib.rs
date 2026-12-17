@@ -24,7 +24,7 @@ use std::sync::Arc;
 /// The Worker module uploaded at setup.
 pub const WORKER_JS: &str = include_str!("../../../worker/src/worker.js");
 /// Version of the embedded Worker (`/v1/health` answers it); keep in step with `worker.js`.
-pub const WORKER_VERSION: u32 = 2;
+pub const WORKER_VERSION: u32 = 3;
 
 pub const CLOUDFLARE_API: &str = "https://api.cloudflare.com/client/v4";
 

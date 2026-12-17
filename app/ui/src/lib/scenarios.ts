@@ -95,7 +95,7 @@ export function scenario(show: string): { state: AppState; ui: UiPatch } {
   };
 
   switch (show) {
-    case 'home': break;
+    case 'home': s = baseState(); pick(s, ['w-sand', 'w-solo', 'w-road', 'w-river', 'w-quarry']); break;
     case 'two-playing': {
       const sd = w(s, 'w-sand'); sd.state = { kind: 'playing', device: 'dana-pc', name: 'Dana', since: Z(13, 11, 10) };
       sd.last_played = { at: Z(13, 11, 18), by: 'Dana', with: ['Emil'], hosted: false }; sd.play_ticks = pt(1, 31); sd.game_row = { saved: 'VOR 2 MIN', size: '8 MB', play: '1 h 31 min' };
@@ -185,6 +185,20 @@ export function scenario(show: string): { state: AppState; ui: UiPatch } {
     // the crew's storage cannot be reached (spec 10.2); needs `offline` from the backend
     case 'offline': s.crews[0].offline = true; w(s, 'w-sand').state = { kind: 'sending', fraction: 0.4 }; w(s, 'w-river').state = { kind: 'up_to_date' }; ui.sel = 'w-sand'; break;
     case 'detail-fork': forkRiver(s); ui.page = 'detail'; ui.sel = 'w-river'; break;
+    // the newest save could not be sent (too large, storage full, another failure)
+    case 'too-large': w(s, 'w-road').state = { kind: 'too_large', limit_mib: 200, needs_storage_update: false, updater: null }; w(s, 'w-river').state = { kind: 'up_to_date' }; ui.page = 'detail'; ui.sel = 'w-road'; break;
+    case 'too-large-update': {
+      s = asFinn(s); pick(s, ['w-sand', 'w-road', 'w-river']); crewReady(s); for (const x of s.worlds) x.state = { kind: 'up_to_date' };
+      w(s, 'w-road').state = { kind: 'too_large', limit_mib: 20, needs_storage_update: true, updater: 'Paul' }; w(s, 'w-road').game_row = { ...w(s, 'w-road').game_row!, size: '24 MB' }; ui.page = 'detail'; ui.sel = 'w-road'; break;
+    }
+    case 'storage-full': w(s, 'w-road').state = { kind: 'storage_full', retry_at: Z(13, 11, 30) }; w(s, 'w-river').state = { kind: 'up_to_date' }; ui.page = 'detail'; ui.sel = 'w-road'; break;
+    case 'send-failed': w(s, 'w-road').state = { kind: 'send_failed', problem: 'network', retry_at: Z(13, 11, 24) }; w(s, 'w-river').state = { kind: 'up_to_date' }; ui.page = 'detail'; ui.sel = 'w-road'; break;
+    case 'send-failed-quota': w(s, 'w-road').state = { kind: 'send_failed', problem: 'quota', retry_at: Z(13, 11, 24) }; w(s, 'w-river').state = { kind: 'up_to_date' }; ui.page = 'detail'; ui.sel = 'w-road'; break;
+    case 'not-sent': {
+      w(s, 'w-sand').state = { kind: 'too_large', limit_mib: 20, needs_storage_update: true, updater: null }; w(s, 'w-sand').game_row = { ...w(s, 'w-sand').game_row!, size: '24 MB' };
+      w(s, 'w-road').state = { kind: 'storage_full', retry_at: Z(13, 11, 30) };
+      w(s, 'w-river').state = { kind: 'send_failed', problem: 'rejected', retry_at: Z(13, 11, 22) }; ui.sel = 'w-sand'; break;
+    }
     case 'all': s = baseState(); break;
     default: break;
   }

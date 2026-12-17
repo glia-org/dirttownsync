@@ -1,8 +1,8 @@
 <script lang="ts">
   import { fmtAgo, fmtDay, fmtPlay, fmtWhen, gameRowParts, gameWords, versionHosted, versionWho, whoText } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
-  import { askDialog, back, closeBar, copyOf, crew, go, kbd, me, openSteam, rename, selected, share, ui, useSplit, crewOf } from '../lib/store.svelte';
-  import { chipOf, capFirst, shortName } from '../lib/world';
+  import { askDialog, back, closeBar, copyOf, crew, go, kbd, me, openSteam, rename, selected, sendNow, share, ui, useSplit, crewOf } from '../lib/store.svelte';
+  import { chipOf, capFirst, notSent, retryText, shortName } from '../lib/world';
   import type { Difference } from '../lib/types';
   import Bars from './Bars.svelte';
   import Chip from './Chip.svelte';
@@ -31,6 +31,15 @@
   const thisPcVersion = $derived(w?.versions.find((v) => v.on_this_pc));
   const playBy = $derived(w && w.state.kind === 'playing' ? w.state : null);
   const opened = $derived(!!w && app.game.open_world === w.world);
+  let announce = $state('');
+  /** Try now: its card goes away once the world is Sending, so the focus moves to the heading and the change is announced. */
+  function trySend() {
+    if (!w) return;
+    head?.focus({ preventScroll: true });
+    announce = t('Sending…');
+    void sendNow(w.world);
+  }
+  $effect(() => { if (w && w.state.kind !== 'sending') announce = ''; });
   const gone = $derived(w?.state.kind === 'deleted_in_game');
 </script>
 
@@ -77,7 +86,8 @@
 
   <div class="dstatus"><Chip {chip} />
     {#if app.crews.length}{#if w.shared}<span class="shared"><Icon name="crew" />{t('Shared')}</span>{:else}<span class="shared"><Icon name="pc" />{t('Private')}</span>{/if}{/if}
-    {#if chip.detail && chip.k !== 'play'}<span class="t-cap">{chip.detail}</span>{/if}</div>
+    {#if chip.detail && chip.k !== 'play' && !notSent(w)}<span class="t-cap">{chip.detail}</span>{/if}</div>
+  <div class="sr-only" aria-live="polite">{announce}</div>
 
   {#if restored && restored.kind === 'restored'}
     <div class="infobar ok"><Icon name="checkc" /><div class="ib-text"><b>{t('Added the version of {d} as a new save.', { d: fmtDay(restored.date) })}</b><br>{t('In the game: {s} → {load} → the row “{row}”. Your current world is unchanged.', { s: w.site_title, load: gw.load, row: gameRowParts(w).join(' · ') })}</div><button class="btn subtle" aria-label={t('Close')} onclick={() => closeBar(restored.id)}><Icon name="close" /></button></div>
@@ -86,6 +96,13 @@
   {#if w.state.kind === 'two_versions'}
     <div class="card"><div class="btns" style="justify-content:space-between"><div style="flex:1;min-width:14em"><b>{t('Two versions')}</b><div class="t-cap">{t('Anyone in the crew can choose which one continues; the other is kept.')}</div></div>
       <button class="btn primary" onclick={() => { ui.sel = w.world; ui.page = 'fork'; }}>{t('Choose a version')}</button></div></div>
+  {/if}
+
+  {#if notSent(w)}
+    <div class="card"><div class="btns" style="justify-content:space-between"><div style="flex:1;min-width:14em"><b>{t('Your newest save isn’t in the crew yet')}</b>
+      <div class="t-cap">{chip.full}{#if w.state.kind === 'send_failed' && w.state.problem === 'quota'}{' '}{t('The app tries again tomorrow.')}{:else if w.state.kind === 'storage_full' || w.state.kind === 'send_failed'}{' '}{retryText(w.state.retry_at)}{/if}{#if w.state.kind === 'send_failed' && (w.state.problem === 'rejected' || w.state.problem === 'other')}{' '}{t('If it keeps failing, use Send feedback.')}{/if}</div>
+      <div class="t-cap">{w.state.kind === 'too_large' && !w.state.needs_storage_update ? t('Friends keep the last version that was sent.') : t('Until then, friends get the version before it.')}</div></div>
+      {#if w.state.kind === 'storage_full' || (w.state.kind === 'send_failed' && w.state.problem !== 'quota')}<button class="btn" onclick={trySend}><Icon name="renew" />{t('Try now')}</button>{/if}</div></div>
   {/if}
 
   {#if cp}

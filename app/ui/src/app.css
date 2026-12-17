@@ -198,6 +198,7 @@ label.lbl { display: block; font-weight: 600; margin: .9em 0 .3em; }
 .dhead { display: flex; align-items: flex-start; gap: .6em; flex-wrap: wrap; }
 .dhead h2 { font-size: 1.43em; line-height: 1.35; flex: 1; min-width: 8em; }
 .dhead h2.placeholder { font-style: italic; color: var(--text3); font-weight: 400; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dstatus { display: flex; gap: .6em; align-items: center; flex-wrap: wrap; margin: .5em 0 1em; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: .35em 1.2em; font-size: 1em; }
 .facts dt { color: var(--text2); }

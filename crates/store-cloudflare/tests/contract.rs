@@ -85,7 +85,30 @@ async fn contract_against_local_worker() {
     let blob = format!("worlds/W1/blobs/{}.save", "ab".repeat(32));
     a.write_new(&blob, &big).await.unwrap();
     assert!(c.read(&blob).await.unwrap() == big);
-    assert_eq!(a.write_new(&format!("worlds/W1/blobs/{}.save", "cd".repeat(32)), &save(20 * 1024 * 1024 + 1)).await, Err(StoreError::TooLarge));
+    // 60 MB goes up and down in parts (Worker version 3)
+    let huge = save(60 * 1024 * 1024 + 17);
+    let huge_path = format!("worlds/W1/blobs/{}.save", "68".repeat(32));
+    a.write_new(&huge_path, &huge).await.unwrap();
+    assert!(c.read(&huge_path).await.unwrap() == huge);
+    assert_eq!(b.list(&huge_path).await.unwrap()[0].size, huge.len() as u64);
+    assert_eq!(b.write_new(&huge_path, &save(5 * 1024 * 1024)).await, Err(StoreError::AlreadyExists));
+    assert_eq!(a.file_limit().await.unwrap(), dts_api::FileLimit { max: 200 * 1024 * 1024, needs_update: false });
+    assert_eq!(a.write_new(&format!("worlds/W1/blobs/{}.save", "cd".repeat(32)), &save(200 * 1024 * 1024 + 1)).await, Err(StoreError::TooLarge));
+    let mut not_a_save = save(9 * 1024 * 1024);
+    not_a_save[..8].copy_from_slice(b"NOTASAVE");
+    assert_eq!(a.write_new(&format!("worlds/W1/blobs/{}.save", "12".repeat(32)), &not_a_save).await, Err(StoreError::Rejected));
+
+    // concurrent uploads in parts of one path from two clients → exactly one succeeds
+    for i in 0..3 {
+        let path = format!("worlds/W2/blobs/{}.save", format!("{i}a").repeat(32));
+        let (da, mut db) = (save(9 * 1024 * 1024), save(9 * 1024 * 1024));
+        db[100] = 0xff;
+        let (ra, rb) = tokio::join!(a.write_new(&path, &da), b.write_new(&path, &db));
+        assert!(ra.is_ok() ^ rb.is_ok(), "round {i}: {ra:?} {rb:?}");
+        assert_eq!(if ra.is_ok() { rb } else { ra }, Err(StoreError::AlreadyExists));
+        let stored = c.read(&path).await.unwrap();
+        assert!(stored == da || stored == db);
+    }
     assert_eq!(a.write_new(&format!("worlds/W1/blobs/{}.save", "ef".repeat(32)), b"not a save").await, Err(StoreError::Rejected));
     assert_eq!(a.write_new("other/x.json", b"{}").await, Err(StoreError::Rejected));
 

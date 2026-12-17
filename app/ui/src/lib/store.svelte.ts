@@ -120,7 +120,7 @@ type DistOmit<T, K extends keyof any> = T extends unknown ? Omit<T, K> : never;
 export function addBar(b: DistOmit<Bar, 'id'>) { ui.bars = [{ ...b, id: 'b' + ++barId } as Bar, ...ui.bars]; }
 export function closeBar(id: string) { ui.bars = ui.bars.filter((b) => b.id !== id); }
 
-export function errorText(e: unknown, ctx: 'join' | 'token' | 'general' = 'general'): string {
+export function errorText(e: unknown, ctx: 'join' | 'token' | 'general' | 'send' = 'general'): string {
   if (!isActionError(e)) return t('Something went wrong. Try again.');
   const err = e as ActionError;
   switch (err.kind) {
@@ -137,7 +137,8 @@ export function errorText(e: unknown, ctx: 'join' | 'token' | 'general' = 'gener
         if (d === 'Rejected') return t('This PC is already in the crew, but its key is missing here. Ask a manager to remove this PC from the crew, then open the link again.');
       }
       if (d === 'Network') return t('Can’t reach the crew’s storage.');
-      if (d === 'Quota') return t('The crew’s storage is full.');
+      if (d === 'StorageFull') return ctx === 'send' ? t('The crew’s storage is full. The app tries again on its own.') : t('The crew’s storage is full.');
+      if (d === 'Quota') return ctx === 'send' ? t('The crew’s storage has reached its daily limit. Your save is sent once the limit resets, tomorrow.') : t('The crew’s storage has reached its daily limit. Try again tomorrow.');
       return t('Something went wrong. Try again.');
     }
     case 'other': {
@@ -159,7 +160,7 @@ export function isTokenError(e: unknown): boolean {
 }
 
 /** Runs a backend call; a failure becomes a message. Returns whether it worked. */
-export async function attempt<T>(fn: () => Promise<T>, ctx: 'join' | 'token' | 'general' = 'general', handled?: (e: unknown) => boolean): Promise<{ ok: true; value: T } | { ok: false }> {
+export async function attempt<T>(fn: () => Promise<T>, ctx: 'join' | 'token' | 'general' | 'send' = 'general', handled?: (e: unknown) => boolean): Promise<{ ok: true; value: T } | { ok: false }> {
   try { return { ok: true, value: await fn() }; } catch (e) {
     if (!(isAlreadyMember(e) && handled?.(e))) toast(errorText(e, ctx), { error: true });
     return { ok: false };
@@ -257,6 +258,9 @@ export async function rename(id: string, name: string) {
   if (n && n.length <= 60) await attempt(() => api.renameWorld(id, n));
   ui.rename = false;
 }
+
+/** Sends a save that could not be sent again at once. */
+export async function sendNow(id: string) { await attempt(() => api.sendNow(id), 'send'); }
 
 export async function share(id: string, crewId?: string) {
   const c = ui.app!.crews.find((x) => x.crew === crewId) ?? ui.app!.crews[0];

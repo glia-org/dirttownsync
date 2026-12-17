@@ -4,8 +4,8 @@
 
 use async_trait::async_trait;
 use dts_api::{
-    ActionError, AppState, Backend, Connected, Connector, CrewAddress, CrewStore, Entry, EventSink, JoinPreview, Language, Notice, NoticeKind, Progress, Store,
-    StoreError, StoreKind, WorldState,
+    ActionError, AppState, Backend, Connected, Connector, CrewAddress, CrewStore, Entry, EventSink, FileLimit, JoinPreview, Language, Notice, NoticeKind, Progress,
+    SendProblem, Store, StoreError, StoreKind, WorldState,
 };
 use dts_core::game::header::make_save;
 use dts_core::{builtin_connectors, Engine, EngineConfig, Secrets, Timings};
@@ -53,6 +53,8 @@ fn timings() -> Timings {
         online: Duration::from_secs(600),
         gone: Duration::from_millis(300),
         upgrade_retry: Duration::from_secs(3600),
+        send_retry: Duration::from_secs(3600),
+        send_retry_long: Duration::from_secs(3600),
     }
 }
 
@@ -880,6 +882,12 @@ struct Hooks {
     /// `upgrade` calls, and whether the next one fails.
     upgrades: AtomicU64,
     upgrade_fails: AtomicBool,
+    /// The largest blob the storage takes (0: the folder's own limit), and whether an update of
+    /// the storage would raise it.
+    limit: AtomicU64,
+    needs_update: AtomicBool,
+    /// Blob uploads fail with this.
+    fail: Mutex<Option<StoreError>>,
 }
 
 /// Folder storage with [`Hooks`].
@@ -946,6 +954,13 @@ impl Store for SlowStore {
             if self.hooks.too_large.load(Ordering::SeqCst) {
                 return Err(StoreError::TooLarge);
             }
+            let limit = self.hooks.limit.load(Ordering::SeqCst);
+            if limit > 0 && data.len() as u64 > limit {
+                return Err(StoreError::TooLarge);
+            }
+            if let Some(e) = self.hooks.fail.lock().unwrap().clone() {
+                return Err(e);
+            }
             pause(&self.hooks.blob_write).await;
         }
         if path.contains("/v/") {
@@ -964,6 +979,13 @@ impl Store for SlowStore {
     async fn now(&self) -> Result<String, StoreError> {
         self.gate()?;
         self.inner.now().await
+    }
+    async fn file_limit(&self) -> Result<FileLimit, StoreError> {
+        self.gate()?;
+        match self.hooks.limit.load(Ordering::SeqCst) {
+            0 => self.inner.file_limit().await,
+            max => Ok(FileLimit { max, needs_update: self.hooks.needs_update.load(Ordering::SeqCst) }),
+        }
     }
 }
 
@@ -1349,6 +1371,7 @@ async fn a_save_the_crew_refuses_keeps_the_crew_and_the_claim_and_is_not_sent_ag
         tokio::time::sleep(Duration::from_millis(400)).await;
     }
     assert_eq!(hooks.blob_writes.load(Ordering::SeqCst) - tries, 1, "the refused save was sent again unchanged");
+    assert!(matches!(a.world(&w).await.state, WorldState::TooLarge { .. }), "{:?}", a.world(&w).await.state);
     // The claim stayed: renewed all along, same `since`.
     b.e.catch_up().await;
     let st = b.world(&w).await.state;
@@ -1510,4 +1533,156 @@ async fn the_creator_upgrades_the_crew_storage_once_per_start_and_retries_after_
     b.restart_with(t, vec![cb]).await;
     b.e.catch_up().await;
     assert_eq!(hb.upgrades.load(Ordering::SeqCst), 0);
+}
+
+const MIB: usize = 1024 * 1024;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_25_mb_save_reaches_the_other_pc() {
+    let (_store, a, b, _crew, w) = crew_of_two().await;
+    let big = a.save("flower_hill.save", 2000, &"dirt".repeat(25 * MIB / 4));
+    assert!(big.len() > 25 * MIB);
+    a.sync().await;
+    assert!(matches!(a.world(&w).await.state, WorldState::UpToDate), "{:?}", a.world(&w).await.state);
+    b.sync().await;
+    assert!(b.read("flower_hill.2.save").unwrap() == big);
+    assert!(matches!(b.world(&w).await.state, WorldState::UpToDate));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_over_the_limit_shows_too_large_and_is_sent_once_the_limit_allows() {
+    let (hooks, slow) = slow_folder();
+    let a = dev("Anna", "1001").await;
+    let quick = Timings { send_retry: Duration::from_millis(300), ..timings() };
+    let b = dev_full("Ben", "1002", quick, vec![slow], false).await;
+    let (_store, a, b, _crew, w) = crew_of(a, b, 39).await;
+    assert_eq!(b.world(&w).await.slot.as_deref(), Some("flower_hill.2.save"));
+    // The crew's storage runs older code that takes 1 MB; Ben's save is 2 MB.
+    hooks.limit.store(MIB as u64, Ordering::SeqCst);
+    hooks.needs_update.store(true, Ordering::SeqCst);
+    let big = b.save("flower_hill.2.save", 2000, &"x".repeat(2 * MIB));
+    let tries = hooks.blob_writes.load(Ordering::SeqCst);
+    b.sync().await;
+    let st = b.world(&w).await.state;
+    assert!(
+        matches!(&st, WorldState::TooLarge { limit_mib: 1, needs_storage_update: true, updater: Some(n) } if n == "Anna"),
+        "{st:?}"
+    );
+    // Not sent again while the limit stays: only the limit is asked.
+    for _ in 0..3 {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        b.sync().await;
+    }
+    assert_eq!(hooks.blob_writes.load(Ordering::SeqCst) - tries, 1);
+    assert!(matches!(b.world(&w).await.state, WorldState::TooLarge { .. }));
+    // The storage is updated (it takes 200 MB): the save goes on its own at the next check.
+    hooks.limit.store(0, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    b.sync().await;
+    assert!(matches!(b.world(&w).await.state, WorldState::UpToDate), "{:?}", b.world(&w).await.state);
+    a.sync().await;
+    // (placed next to A's own file: the game wrote that one, not the app)
+    let slot = a.world(&w).await.slot.unwrap();
+    assert!(a.read(&slot).unwrap() == big);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_storage_shows_on_the_world_and_is_tried_again_later() {
+    let (hooks, slow) = slow_folder();
+    let t = Timings { send_retry_long: Duration::from_millis(1500), ..timings() };
+    let a = dev_full("Anna", "1001", t, vec![slow], false).await;
+    let b = dev("Ben", "1002").await;
+    let (_store, a, b, _crew, w) = crew_of(a, b, 39).await;
+    *hooks.fail.lock().unwrap() = Some(StoreError::StorageFull);
+    let anna2 = a.play("flower_hill.save", 2000, "anna-2");
+    let tries = hooks.blob_writes.load(Ordering::SeqCst);
+    let (before, wait) = (chrono::Utc::now(), chrono::Duration::milliseconds(1500));
+    a.sync().await;
+    let st = a.world(&w).await.state;
+    let WorldState::StorageFull { retry_at } = &st else { panic!("{st:?}") };
+    let at = chrono::DateTime::parse_from_rfc3339(retry_at).unwrap();
+    assert!(at >= before + wait - chrono::Duration::seconds(1) && at <= chrono::Utc::now() + wait, "{retry_at}");
+    // the crew stays reachable: B's renaming reaches A
+    b.e.rename_world(&w, "Sand pit").await.unwrap();
+    a.e.catch_up().await;
+    assert_eq!(a.world(&w).await.name, "Sand pit");
+    a.sync().await;
+    assert_eq!(hooks.blob_writes.load(Ordering::SeqCst) - tries, 1, "tried again before its time");
+    // room again: the save goes at the next try
+    *hooks.fail.lock().unwrap() = None;
+    tokio::time::sleep(Duration::from_millis(1600)).await;
+    a.sync().await;
+    assert!(matches!(a.world(&w).await.state, WorldState::UpToDate), "{:?}", a.world(&w).await.state);
+    b.sync().await;
+    assert_eq!(b.read("flower_hill.2.save").unwrap(), anna2);
+}
+
+// Each try of a large save into a full storage sends parts and drops them again (rows written,
+// limited per day on Cloudflare's free plan): the waits grow.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_storage_is_tried_less_often_the_longer_it_stays_full() {
+    let (hooks, slow) = slow_folder();
+    let t = Timings { send_retry_long: Duration::from_secs(2), ..timings() };
+    let a = dev_full("Anna", "1001", t, vec![slow], false).await;
+    let b = dev("Ben", "1002").await;
+    let (_store, a, _b, _crew, w) = crew_of(a, b, 39).await;
+    *hooks.fail.lock().unwrap() = Some(StoreError::StorageFull);
+    a.play("flower_hill.save", 2000, "anna-2");
+    a.sync().await;
+    assert!(matches!(a.world(&w).await.state, WorldState::StorageFull { .. }));
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    let tries = hooks.blob_writes.load(Ordering::SeqCst);
+    let before = chrono::Utc::now();
+    a.sync().await;
+    assert_eq!(hooks.blob_writes.load(Ordering::SeqCst) - tries, 1, "the second try");
+    let st = a.world(&w).await.state;
+    let WorldState::StorageFull { retry_at } = &st else { panic!("{st:?}") };
+    let at = chrono::DateTime::parse_from_rfc3339(retry_at).unwrap();
+    // twice the first wait (whole seconds in `retry_at`)
+    assert!(at >= before + chrono::Duration::seconds(3), "{retry_at}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_send_failure_shows_backs_off_and_try_now_sends_it() {
+    let (hooks, slow) = slow_folder();
+    let t = Timings { send_retry: Duration::from_secs(2), send_retry_long: Duration::from_secs(3600), ..timings() };
+    let a = dev_full("Anna", "1001", t, vec![slow], false).await;
+    let b = dev("Ben", "1002").await;
+    let (_store, a, b, _crew, w) = crew_of(a, b, 39).await;
+    *hooks.fail.lock().unwrap() = Some(StoreError::Rejected);
+    let anna2 = a.play("flower_hill.save", 2000, "anna-2");
+    let at = |st: &WorldState| match st {
+        WorldState::SendFailed { problem: SendProblem::Rejected, retry_at } => chrono::DateTime::parse_from_rfc3339(retry_at).unwrap(),
+        st => panic!("{st:?}"),
+    };
+    // The try at `retry_at` (whole seconds) comes `wait` after a failure between `before` and now.
+    let between = |at: chrono::DateTime<chrono::FixedOffset>, before: chrono::DateTime<chrono::Utc>, wait: i64| {
+        let w = chrono::Duration::seconds(wait);
+        assert!(at > before + w - chrono::Duration::seconds(1) && at <= chrono::Utc::now() + w, "{at} {before} {wait}");
+    };
+    let before = chrono::Utc::now();
+    a.sync().await;
+    between(at(&a.world(&w).await.state), before, 2);
+    // the second failure waits twice as long
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    let tries = hooks.blob_writes.load(Ordering::SeqCst);
+    let before = chrono::Utc::now();
+    a.e.step().await;
+    assert_eq!(hooks.blob_writes.load(Ordering::SeqCst) - tries, 1);
+    between(at(&a.world(&w).await.state), before, 4);
+    // a network failure is told as such
+    *hooks.fail.lock().unwrap() = Some(StoreError::Network);
+    a.e.send_now(&w).await.unwrap();
+    a.sync().await;
+    a.sync().await;
+    assert!(matches!(a.world(&w).await.state, WorldState::SendFailed { problem: SendProblem::Network, .. }), "{:?}", a.world(&w).await.state);
+    // "Try now" once the storage takes it again: sent at the watcher's next round
+    *hooks.fail.lock().unwrap() = None;
+    a.e.send_now(&w).await.unwrap();
+    a.sync().await;
+    a.e.step().await;
+    assert!(matches!(a.world(&w).await.state, WorldState::UpToDate), "{:?}", a.world(&w).await.state);
+    b.sync().await;
+    assert_eq!(b.read("flower_hill.2.save").unwrap(), anna2);
+    assert!(matches!(a.e.send_now("nope").await, Err(_)));
 }

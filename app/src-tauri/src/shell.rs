@@ -443,6 +443,7 @@ pub fn run() {
             commands::restore_version,
             commands::take_over,
             commands::choose_version,
+            commands::send_now,
             commands::create_crew_cloudflare,
             commands::create_crew_folder,
             commands::preview_join,
