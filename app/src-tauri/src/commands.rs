@@ -42,6 +42,10 @@ pub async fn send_now(b: State<'_, BackendState>, world: String) -> R<()> {
     b.0.send_now(&world).await
 }
 #[tauri::command]
+pub async fn retry_storage_update(b: State<'_, BackendState>, crew: String) -> R<()> {
+    b.0.retry_storage_update(&crew).await
+}
+#[tauri::command]
 pub async fn choose_version(b: State<'_, BackendState>, world: String, head: String) -> R<()> {
     b.0.choose_version(&world, &head).await
 }

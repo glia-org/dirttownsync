@@ -180,6 +180,13 @@ impl Backend for MockBackend {
         })
     }
 
+    async fn retry_storage_update(&self, crew: &str) -> Result<(), ActionError> {
+        self.change(|st| {
+            crew_mut(st, crew)?.storage_update_failed = None;
+            Ok(())
+        })
+    }
+
     async fn choose_version(&self, world: &str, head: &str) -> Result<(), ActionError> {
         self.change(|st| {
             let w = world_mut(st, world)?;
@@ -226,6 +233,8 @@ impl Backend for MockBackend {
                 members: vec![me],
                 differences: vec![],
                 invite_link: Some(link.clone()),
+                storage: None,
+                storage_update_failed: None,
             });
             Ok(())
         })?;
@@ -249,6 +258,8 @@ impl Backend for MockBackend {
                 members: vec![me],
                 differences: vec![],
                 invite_link: Some(link.clone()),
+                storage: None,
+                storage_update_failed: None,
             });
             Ok(())
         })?;
@@ -309,6 +320,8 @@ impl Backend for MockBackend {
                 members,
                 differences: vec![],
                 invite_link: None,
+                storage: None,
+                storage_update_failed: None,
             });
             Ok(())
         })

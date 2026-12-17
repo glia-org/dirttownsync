@@ -45,7 +45,7 @@ const progress = (op: string, step: string, fraction: number) => emit('progress'
 
 function addCrew(name: string, kind: CrewView['kind'], link: string): string {
   const me = st.crews[0]?.members.find((m) => m.is_me) ?? { device: st.device, name: st.me, is_me: true, manager: true, online: true, last_seen: null, platform: 'windows', game_version: st.game.version, update_waiting: false, mods: st.game.mods, playing: null };
-  st.crews.push({ crew: `${slug(name)}-${++counter}`, name, kind, me_manager: true, members: [{ ...me, is_me: true, manager: true } as never], differences: [], invite_link: link, created_by: me.name });
+  st.crews.push({ crew: `${slug(name)}-${++counter}`, name, kind, me_manager: true, members: [{ ...me, is_me: true, manager: true } as never], differences: [], invite_link: link, created_by: me.name, storage: null, storage_update_failed: null });
   return link;
 }
 
@@ -76,6 +76,10 @@ async function run(cmd: string, a: Record<string, any>): Promise<unknown> {
     case 'send_now': {
       const w = world(a.world); if (w.state.kind !== 'storage_full' && w.state.kind !== 'send_failed') return;
       w.state = { kind: 'sending', fraction: 0.1 }; push(); await wait(1500); if (w.state.kind === 'sending') w.state = { kind: 'up_to_date' }; push(); return;
+    }
+    case 'retry_storage_update': {
+      const c = crew(a.crew); if (!c.storage_update_failed) return;
+      await wait(1200); c.storage_update_failed = null; push(); return;
     }
     case 'take_over': { const w = world(a.world); if (w.state.kind !== 'stopped_responding') return fail({ kind: 'not_allowed' }); w.state = { kind: 'you_are_playing' }; push(); return; }
     case 'choose_version': {
@@ -115,7 +119,7 @@ async function run(cmd: string, a: Record<string, any>): Promise<unknown> {
       if (st.crews.some((c) => c.name === 'Weekend Builders')) return fail({ kind: 'other', detail: 'already in this crew' });
       const members = ['Frieda', 'Jonas', 'Mira'].map((n, i) => ({ device: `${slug(n)}-pc`, name: n, is_me: false, manager: i === 0, online: i === 1, last_seen: null, platform: 'windows', game_version: '0.2.0', update_waiting: false, mods: st.game.mods, playing: null }));
       members.push({ device: st.device, name: st.me, is_me: true, manager: false, online: true, last_seen: null, platform: 'windows', game_version: '0.2.0', update_waiting: false, mods: st.game.mods, playing: null });
-      st.crews.push({ crew: `weekend-builders-${++counter}`, name: 'Weekend Builders', kind: 'cloudflare', me_manager: false, members, differences: [], invite_link: null }); push(); return;
+      st.crews.push({ crew: `weekend-builders-${++counter}`, name: 'Weekend Builders', kind: 'cloudflare', me_manager: false, members, differences: [], invite_link: null, storage: null, storage_update_failed: null }); push(); return;
     }
     case 'leave_crew': {
       crew(a.crew); st.crews = st.crews.filter((c) => c.crew !== a.crew);

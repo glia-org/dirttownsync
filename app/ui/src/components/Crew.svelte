@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { crewStorage, creatorName, fmtMB, fmtMinutes, fmtTime, minutesFrom, names, pcLabel } from '../lib/format';
+  import { crewStorage, creatorName, fmtMB, fmtMinutes, fmtSize, fmtTime, minutesFrom, names, pcLabel } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
-  import { askDialog, copyInvite, crew, inviteHowTo, openSteam, ui } from '../lib/store.svelte';
-  import type { CrewView, Difference, MemberView } from '../lib/types';
+  import { askDialog, copyInvite, crew, inviteHowTo, openSteam, retryStorageUpdate, ui } from '../lib/store.svelte';
+  import type { ActionError, CrewView, Difference, MemberView } from '../lib/types';
   import Bars from './Bars.svelte';
   import Icon from './Icon.svelte';
   import Title from './Title.svelte';
@@ -18,6 +18,21 @@
   const list = (xs: string[]) => xs.join(', ');
   const mask = (l: string) => (l.includes('#') ? l.replace(/#.*$/, '#••••••••') : l.replace(/[^.]+$/, '••••••••'));
   const gameMods = $derived(list(app.game.mods.map((m) => m.name)));
+  /** From this share of the crew's storage on, managers see a warning. */
+  const NEARLY_FULL = 0.8;
+  const store = $derived(c?.me_manager ? c.storage : null);
+  const share = $derived(store ? Math.min(1, store.used_bytes / Math.max(1, store.limit_bytes)) : 0);
+  let retrying = $state(false);
+  async function retryUpdate() { retrying = true; await retryStorageUpdate(c.crew); retrying = false; }
+
+  function updateProblem(e: ActionError): string {
+    const d = e.kind === 'other' && typeof e.detail === 'string' ? e.detail : '';
+    if (e.kind === 'store' && e.detail === 'Network') return t('No connection to Cloudflare.');
+    if (d === 'cloudflare_bad_token') return t('Cloudflare no longer accepts the token this PC set up the crew with.');
+    if (d.startsWith('cloudflare_missing_permission:')) return t('The token this PC set up the crew with lacks the permission “{p}”.', { p: d.slice('cloudflare_missing_permission:'.length) });
+    if (d.startsWith('cloudflare_api:')) return t('Cloudflare refused: {detail}', { detail: d.slice('cloudflare_api:'.length) }) + '.';
+    return t('Something went wrong.');
+  }
 
   function diffText(d: Difference): string {
     switch (d.kind) {
@@ -57,6 +72,10 @@
     <div class="btns" style="margin-bottom:.8em">{#each app.crews as cr}<button class="btn" class:primary={cr.crew === c.crew} aria-pressed={cr.crew === c.crew} onclick={() => (ui.crewSel = cr.crew)}>{cr.name}</button>{/each}</div>
   {/if}
   <Bars localOnly />
+  {#if c.storage_update_failed}
+    <div class="infobar warn"><Icon name="warn" /><div class="ib-text"><b>{t('Couldn’t update the crew’s storage.')}</b><br><span class="muted">{updateProblem(c.storage_update_failed)} {t('The app tries again every hour.')}</span></div>
+      <button class="btn" disabled={retrying} onclick={retryUpdate}><Icon name="renew" />{retrying ? t('Trying…') : t('Try now')}</button></div>
+  {/if}
 
   {#if c.differences.length === 0}
     <div class="card readybox" style="color:var(--ok)"><Icon name="checkc" /><div style="color:var(--text)"><b>{t('Ready to play together')}</b><div class="t-cap">{t('Everyone seen in the last 14 days has game version {v} and the same mods: {m}.', { v: app.game.version ?? '', m: gameMods })}</div></div></div>
@@ -101,7 +120,21 @@
       <div class="btns" style="margin-top:.4em"><button class="btn" onclick={() => askDialog({ kind: 'renew', crew: c.crew })}><Icon name="renew" />{t('Make a new link…')}</button><span class="t-cap">{drive ? t('With OneDrive, everyone has to paste the new link in the app once.') : t('Only the link changes; members stay connected.')}</span></div></div></div>
   {/if}
 
-  <div class="section"><h3>{t('Where the worlds are stored')}</h3><div class="setrow"><Icon name={drive || c.kind === 'folder' ? 'folder' : 'cloud'} /><div class="grow"><b>{crewStorage(c, creator)}</b><div class="desc">{t('{u} used', { u: fmtMB(used) })} · {c.kind === 'cloudflare' ? t('free plan') : t('in its own folder')} · {t('each world keeps its last 5 versions here')}</div></div>
+  {#if store}
+    <div class="section"><h3>{t('Crew storage')}</h3><div class="card">
+      <div class="storehead"><b>{t('{u} of {l} used', { u: fmtSize(store.used_bytes), l: fmtSize(store.limit_bytes) })}</b><span class="t-cap">{Math.round(share * 100)} %</span></div>
+      <div class="progress storebar" role="meter" aria-label={t('Crew storage')} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(share * 100)} aria-valuetext={t('{u} of {l} used', { u: fmtSize(store.used_bytes), l: fmtSize(store.limit_bytes) })}><i style="width:{share * 100}%"></i></div>
+      {#if store.biggest.length}
+        <div class="t-cap">{t('Biggest worlds, incl. earlier versions')}</div>
+        <ul class="storelist">{#each store.biggest.slice(0, 3) as w}<li><span class="grow">{w.name}</span><span class="t-cap">{fmtSize(w.bytes)}</span></li>{/each}</ul>
+      {/if}
+      {#if share >= NEARLY_FULL}
+        <div class="infobar warn storewarn"><Icon name="warn" /><div class="ib-text">{t('The crew’s storage is nearly full. Each world keeps its 5 newest versions; older ones are removed as new saves arrive. If it fills up, new saves wait until there is room.')}</div></div>
+      {/if}
+    </div></div>
+  {/if}
+
+  <div class="section"><h3>{t('Where the worlds are stored')}</h3><div class="setrow"><Icon name={drive || c.kind === 'folder' ? 'folder' : 'cloud'} /><div class="grow"><b>{crewStorage(c, creator)}</b><div class="desc">{#if !store}{t('{u} used', { u: fmtMB(used) })} · {/if}{c.kind === 'cloudflare' ? t('free plan') : t('in its own folder')} · {t('each world keeps its last 5 versions here')}</div></div>
     {#if creator}<span class="t-cap">{c.members.find((m) => m.is_me)?.name === creator ? t('Set up by you') : t('Set up by {n}', { n: creator })}</span>{/if}</div></div>
 </div>
 {/if}

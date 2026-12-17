@@ -608,5 +608,16 @@
  "Until then, friends get the version before it.": "Bis dahin bekommen deine Freunde die Version davor.",
  "The crew’s storage is full. The app tries again on its own.": "Der Speicher der Crew ist voll. Die App versucht es von selbst noch einmal.",
  "The crew’s storage has reached its daily limit. Your save is sent once the limit resets, tomorrow.": "Der Speicher der Crew hat sein Tageslimit erreicht. Dein Speicherstand wird gesendet, sobald das Limit morgen zurückgesetzt wird.",
- "The crew’s storage has reached its daily limit. Try again tomorrow.": "Der Speicher der Crew hat sein Tageslimit erreicht. Versuch es morgen wieder."
+ "The crew’s storage has reached its daily limit. Try again tomorrow.": "Der Speicher der Crew hat sein Tageslimit erreicht. Versuch es morgen wieder.",
+ "Crew storage": "Speicher der Crew",
+ "{u} of {l} used": "{u} von {l} belegt",
+ "Biggest worlds, incl. earlier versions": "Größte Welten, mit früheren Versionen",
+ "The crew’s storage is nearly full. Each world keeps its 5 newest versions; older ones are removed as new saves arrive. If it fills up, new saves wait until there is room.": "Der Speicher der Crew ist fast voll. Jede Welt behält ihre 5 neuesten Versionen; ältere werden entfernt, sobald neue Spielstände ankommen. Ist er voll, warten neue Spielstände, bis wieder Platz ist.",
+ "Couldn’t update the crew’s storage.": "Der Speicher der Crew konnte nicht aktualisiert werden.",
+ "The app tries again every hour.": "Die App versucht es jede Stunde noch einmal.",
+ "Trying…": "Versuche …",
+ "No connection to Cloudflare.": "Keine Verbindung zu Cloudflare.",
+ "Cloudflare no longer accepts the token this PC set up the crew with.": "Cloudflare nimmt den Token nicht mehr an, mit dem dieser PC die Crew eingerichtet hat.",
+ "The token this PC set up the crew with lacks the permission “{p}”.": "Dem Token, mit dem dieser PC die Crew eingerichtet hat, fehlt die Berechtigung „{p}“.",
+ "Something went wrong.": "Etwas ist schiefgelaufen."
 }

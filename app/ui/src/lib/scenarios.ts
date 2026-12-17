@@ -52,7 +52,7 @@ function asFinn(s: AppState): AppState {
   for (const m of c.members) m.is_me = false;
   c.members.find((m) => m.name === 'Paul')!.manager = true;
   c.members.push({ device: 'finn-pc', name: 'Finn', is_me: true, manager: false, online: true, last_seen: Z(13, 11, 5), platform: 'windows', game_version: '0.2.0', update_waiting: false, mods: base.crews[0].members[0].mods as never, playing: null });
-  c.me_manager = false; c.invite_link = null; c.differences = [];
+  c.me_manager = false; c.invite_link = null; c.differences = []; c.storage = null;
   for (const m of c.members) { m.update_waiting = false; m.mods = base.crews[0].members[0].mods as never; m.playing = null; }
   s.game.account_id = 'FinnBuilds';
   return s;
@@ -124,7 +124,17 @@ export function scenario(show: string): { state: AppState; ui: UiPatch } {
       const c = s.crews[0]; c.members = c.members.filter((m) => m.name !== 'Ben'); c.differences = c.differences.filter((d) => d.name !== 'Ben');
       ui.page = 'crew'; ui.bars = [{ kind: 'removed_member', name: 'Ben' }]; break;
     }
-    case 'crew-drive': s.crews[0].kind = 'one_drive'; ui.page = 'crew'; break;
+    case 'crew-drive': s.crews[0].kind = 'one_drive'; s.crews[0].storage = null; ui.page = 'crew'; break;
+    // how full the crew's storage is (managers only); nearly full from 80 %
+    case 'crew-storage': s = baseState(); ui.page = 'crew'; break;
+    case 'crew-storage-full': {
+      s = baseState();
+      s.crews[0].storage = { used_bytes: 931_000_000, limit_bytes: 1_000_000_000, biggest: [
+        { name: 'Valley – quarry', bytes: 642_000_000 }, { name: 'Valley – the big road', bytes: 73_500_000 }, { name: 'Valley – river crossing', bytes: 29_700_000 }] };
+      ui.page = 'crew'; break;
+    }
+    // the creator's app couldn't update the crew's storage
+    case 'crew-storage-update-failed': s.crews[0].storage_update_failed = { kind: 'other', detail: 'cloudflare_bad_token' }; ui.page = 'crew'; break;
     case 'crew-renew-drive': s.crews[0].kind = 'one_drive'; ui.page = 'crew'; ui.dialog = { kind: 'renew', crew: 'sunday-diggers' }; break;
     case 'first': s = firstStart(s); break;
     case 'create': s = firstStart(s); ui.page = 'create'; ui.step = 'where'; break;

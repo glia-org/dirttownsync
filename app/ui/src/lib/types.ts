@@ -53,8 +53,14 @@ export interface MemberView {
   device: string; name: string; is_me: boolean; manager: boolean; online: boolean; last_seen: string | null; platform: string;
   game_version: string | null; update_waiting: boolean; mods: ModRef[]; playing: string | null;
 }
+export interface WorldUse { name: string; bytes: number }
+/** How full the crew's storage is; only for managers. */
+export interface StorageUse { used_bytes: number; limit_bytes: number; biggest: WorldUse[] }
 export interface CrewView {
   crew: string; name: string; kind: StoreKind; me_manager: boolean; members: MemberView[]; differences: Difference[]; invite_link: string | null;
+  storage: StorageUse | null;
+  /** Why this PC (the crew's creator) couldn't update the crew's storage. */
+  storage_update_failed: ActionError | null;
   /** Not in the contract yet: who set the crew up (the owner of its storage). Without it the window names no owner. */
   created_by?: string | null;
   /** Not in the contract yet: the crew's storage cannot be reached right now (spec 10.2). */

@@ -112,6 +112,18 @@ async fn contract_against_local_worker() {
     assert_eq!(a.write_new(&format!("worlds/W1/blobs/{}.save", "ef".repeat(32)), b"not a save").await, Err(StoreError::Rejected));
     assert_eq!(a.write_new("other/x.json", b"{}").await, Err(StoreError::Rejected));
 
+    // storage use: managers only; deleting a file in parts frees its bytes
+    let u = a.usage().await.unwrap().expect("usage for a manager");
+    assert_eq!(u.limit_bytes, dts_store_cloudflare::STORAGE_LIMIT);
+    assert_eq!(u.worlds[0], ("W1".to_string(), (big.len() + huge.len() + 2) as u64), "{u:?}");
+    assert_eq!(u.worlds[1], ("W2".to_string(), 3 * 9 * 1024 * 1024), "{u:?}");
+    assert!(u.used_bytes >= (big.len() + huge.len() + 3 * 9 * 1024 * 1024) as u64);
+    assert_eq!(c.usage().await, Ok(None), "members see no storage use");
+    a.delete(&huge_path).await.unwrap();
+    let after = a.usage().await.unwrap().unwrap();
+    assert_eq!(after.used_bytes, u.used_bytes - huge.len() as u64);
+    assert_eq!(c.read(&huge_path).await, Err(StoreError::NotFound));
+
     // concurrent write_new from two clients → exactly one succeeds
     for i in 0..5 {
         let path = format!("worlds/W2/v/000000000{i}-race-00000000.json");

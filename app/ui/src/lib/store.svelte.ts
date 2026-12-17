@@ -261,6 +261,7 @@ export async function rename(id: string, name: string) {
 
 /** Sends a save that could not be sent again at once. */
 export async function sendNow(id: string) { await attempt(() => api.sendNow(id), 'send'); }
+export async function retryStorageUpdate(crew: string) { await attempt(() => api.retryStorageUpdate(crew)); }
 
 export async function share(id: string, crewId?: string) {
   const c = ui.app!.crews.find((x) => x.crew === crewId) ?? ui.app!.crews[0];

@@ -556,13 +556,14 @@ mod tests {
         let body = String::from_utf8(log.last().unwrap().body.clone()).unwrap();
         let meta_start = body.find("Content-Type: application/json\r\n\r\n").unwrap() + 34;
         let meta: Value = serde_json::from_str(&body[meta_start..body[meta_start..].find("\r\n").unwrap() + meta_start]).unwrap();
-        // the same Durable Object class and binding, no migration: its new tables are made by the
-        // class itself (CREATE TABLE IF NOT EXISTS), the files stay
+        // the same Durable Object class and binding, no migration: its new tables and column are
+        // made by the class itself (CREATE TABLE IF NOT EXISTS, ALTER TABLE once), the files stay
         assert_eq!(meta["bindings"], json!([{ "type": "durable_object_namespace", "name": "CREW", "class_name": "Crew" }]));
         assert!(meta.get("migrations").is_none(), "{meta}");
         assert!(body.contains("const WORKER_VERSION = 3;"));
         assert!(body.contains("POST /v1/upload"));
-        assert!(body.contains("CREATE TABLE IF NOT EXISTS uploads"));
+        assert!(body.contains("CREATE TABLE IF NOT EXISTS staged"));
+        assert!(body.contains("ALTER TABLE meta ADD COLUMN content TEXT"));
     }
 
     #[tokio::test]

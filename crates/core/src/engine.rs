@@ -52,6 +52,8 @@ pub struct Timings {
     pub gone: Duration,
     /// A failed upgrade of a crew's storage (the creator's Worker) is tried again after this long.
     pub upgrade_retry: Duration,
+    /// How often a manager's app asks how full the crew's storage is.
+    pub storage_every: Duration,
     /// A save that could not be sent is tried again after this long, then twice as long each
     /// time up to `send_retry_long`. A save too large for the storage is checked this often
     /// against the storage's limit.
@@ -75,6 +77,7 @@ impl Default for Timings {
             online: Duration::from_secs(600),
             gone: Duration::from_secs(30),
             upgrade_retry: Duration::from_secs(3600),
+            storage_every: Duration::from_secs(300),
             send_retry: Duration::from_secs(60),
             send_retry_long: Duration::from_secs(600),
         }
@@ -169,6 +172,9 @@ struct CrewCache {
     store_now: Option<(DateTime<Utc>, Instant)>,
     /// When managers and the invite link were last read.
     aux_at: Option<Instant>,
+    /// How full the storage is (managers only), and when that was last asked.
+    usage: Option<StoreUsage>,
+    usage_at: Option<Instant>,
 }
 
 impl CrewCache {
@@ -200,6 +206,8 @@ struct Crew {
     member_written: Option<(Instant, String)>,
     /// When to check whether the crew's storage runs older code than this app (`None`: checked).
     upgrade_at: Option<Instant>,
+    /// Why the last upgrade of the crew's storage failed (until one works).
+    upgrade_error: Option<ActionError>,
 }
 
 #[derive(Default)]
@@ -527,7 +535,7 @@ impl Engine {
         for record in local.crews() {
             crews.insert(
                 record.address.crew.clone(),
-                Crew { record, store: None, cache: CrewCache::default(), status: CrewStatus::Offline, member_written: None, upgrade_at: Some(Instant::now()) },
+                Crew { record, store: None, cache: CrewCache::default(), status: CrewStatus::Offline, member_written: None, upgrade_at: Some(Instant::now()), upgrade_error: None },
             );
         }
         let inner = Inner {
@@ -1605,6 +1613,20 @@ impl Engine {
             c.invite_link = link;
             c.aux_at = Some(Instant::now());
         }
+        // How full the storage is: managers only, every few minutes.
+        let is_manager = g.crews[crew].cache.managers.contains(&device);
+        if !is_manager {
+            let c = &mut g.crews.get_mut(crew).unwrap().cache;
+            (c.usage, c.usage_at) = (None, None);
+        } else if g.crews[crew].cache.usage_at.is_none_or(|t| t.elapsed() >= self.cfg.timings.storage_every) {
+            let usage = store.usage().await;
+            let c = &mut g.crews.get_mut(crew).unwrap().cache;
+            match usage {
+                Ok(u) => c.usage = u,
+                Err(e) => applog::warn(&format!("could not read the storage use of crew {crew}: {e}")),
+            }
+            c.usage_at = Some(Instant::now());
+        }
         self.write_member(g, crew, false).await;
         // Names from the crew.
         let mut renamed = false;
@@ -1662,6 +1684,10 @@ impl Engine {
                     let mut g = self.inner.lock().await;
                     if let Some(c) = g.crews.get_mut(&id) {
                         c.upgrade_at = None;
+                        c.upgrade_error = None;
+                        if upgraded {
+                            c.cache.usage_at = None;
+                        }
                     }
                     // The updated storage may take saves that were too large: check them now.
                     if upgraded {
@@ -1671,7 +1697,12 @@ impl Engine {
                         }
                     }
                 }
-                Err(e) => applog::error(&format!("could not upgrade the storage of crew {id}: {e}")),
+                Err(e) => {
+                    applog::error(&format!("could not upgrade the storage of crew {id}: {e}"));
+                    if let Some(c) = self.inner.lock().await.crews.get_mut(&id) {
+                        c.upgrade_error = Some(e);
+                    }
+                }
             }
         }
     }
@@ -2252,6 +2283,19 @@ impl Engine {
             members,
             differences: sync::differences(&counted, &g.device),
             invite_link: if me_manager { c.cache.invite_link.clone() } else { None },
+            storage: if me_manager { c.cache.usage.as_ref().map(|u| Self::storage_use(c, u)) } else { None },
+            storage_update_failed: c.upgrade_error.clone(),
+        }
+    }
+
+    /// The storage's use with world names as the crew sees them (worlds without a name file
+    /// yet are left out of the list, not out of the total).
+    fn storage_use(c: &Crew, u: &StoreUsage) -> StorageUse {
+        let name = |w: &str| c.cache.names.get(w).map(|n| n.name.clone()).or_else(|| c.cache.worlds.get(w).map(|f| f.name.clone()));
+        StorageUse {
+            used_bytes: u.used_bytes,
+            limit_bytes: u.limit_bytes,
+            biggest: u.worlds.iter().filter_map(|(w, bytes)| Some(WorldUse { name: name(w)?, bytes: *bytes })).collect(),
         }
     }
 
@@ -2339,7 +2383,7 @@ impl Engine {
         self.cfg.secrets.set(&secret_account(&id, conn.address.kind), &conn.secret).map_err(ActionError::Other)?;
         let record = CrewRecord { address: conn.address, joined_at: fmt_time(now()) };
         g.local.save_crew(&record).map_err(|e| ActionError::Other(e.to_string()))?;
-        g.crews.insert(id.clone(), Crew { record, store: Some(conn.store), cache: CrewCache::default(), status: CrewStatus::Ok, member_written: None, upgrade_at: None });
+        g.crews.insert(id.clone(), Crew { record, store: Some(conn.store), cache: CrewCache::default(), status: CrewStatus::Ok, member_written: None, upgrade_at: None, upgrade_error: None });
         if let Some(worlds) = self.catch_up_crew(g, &id).await {
             for w in worlds {
                 self.place_world(g, &id, &w).await;
@@ -2459,6 +2503,10 @@ impl Backend for Engine {
             let v = v.ok_or_else(|| ActionError::Other("version not found".into()))?;
             let store = Self::crew_store(&g, &crew)?;
             let b = store.read(&blob_path(world, &v.sha256)).await.map_err(store_action_err)?;
+            if sha256_hex(&b) != v.sha256 {
+                applog::warn(&format!("world {world}: the downloaded save doesn't match its version"));
+                return Err(ActionError::Other("version damaged".into()));
+            }
             (b, parse_time(&v.uploaded_at).unwrap_or_else(now))
         } else if let Some(f) = version.strip_prefix("backup:") {
             let b = g.backups.get(f).ok_or_else(|| ActionError::Other("version not found".into()))?;
@@ -2560,6 +2608,21 @@ impl Backend for Engine {
         drop(g);
         // The watcher sends it at its next round; a crew that was unreachable is asked at once.
         self.poke.notify_one();
+        Ok(())
+    }
+
+    async fn retry_storage_update(&self, crew: &str) -> Result<(), ActionError> {
+        {
+            let mut g = self.inner.lock().await;
+            let c = g.crews.get_mut(crew).ok_or_else(|| ActionError::Other("unknown crew".into()))?;
+            if c.upgrade_error.is_none() {
+                return Ok(());
+            }
+            c.upgrade_at = Some(Instant::now());
+        }
+        self.upgrade_storage().await;
+        let mut g = self.inner.lock().await;
+        self.publish(&mut g);
         Ok(())
     }
 

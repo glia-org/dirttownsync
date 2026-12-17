@@ -14,7 +14,7 @@ mod store;
 pub use http::{Http, HttpRequest, HttpResponse, ReqwestHttp};
 pub use link::{crew_id, invite_link, parse_link, LINK_PREFIX};
 pub use setup::Wait;
-pub use store::CloudflareStore;
+pub use store::{CloudflareStore, STORAGE_LIMIT};
 
 use async_trait::async_trait;
 use dts_api::{ActionError, Connected, Connector, CrewAddress, CrewStore, JoinPreview, Store, StoreError, StoreKind};

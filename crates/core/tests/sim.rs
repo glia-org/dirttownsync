@@ -5,7 +5,7 @@
 use async_trait::async_trait;
 use dts_api::{
     ActionError, AppState, Backend, Connected, Connector, CrewAddress, CrewStore, Entry, EventSink, FileLimit, JoinPreview, Language, Notice, NoticeKind, Progress,
-    SendProblem, Store, StoreError, StoreKind, WorldState,
+    SendProblem, Store, StoreError, StoreKind, StoreUsage, WorldState, WorldUse,
 };
 use dts_core::game::header::make_save;
 use dts_core::{builtin_connectors, Engine, EngineConfig, Secrets, Timings};
@@ -53,6 +53,7 @@ fn timings() -> Timings {
         online: Duration::from_secs(600),
         gone: Duration::from_millis(300),
         upgrade_retry: Duration::from_secs(3600),
+        storage_every: Duration::ZERO,
         send_retry: Duration::from_secs(3600),
         send_retry_long: Duration::from_secs(3600),
     }
@@ -888,6 +889,9 @@ struct Hooks {
     needs_update: AtomicBool,
     /// Blob uploads fail with this.
     fail: Mutex<Option<StoreError>>,
+    /// What `usage` answers (to anyone: the engine decides who sees it), and how often it was asked.
+    usage: Mutex<Option<StoreUsage>>,
+    usage_calls: AtomicU64,
 }
 
 /// Folder storage with [`Hooks`].
@@ -1010,6 +1014,11 @@ impl CrewStore for SlowStore {
     async fn invite_link(&self) -> Result<Option<String>, StoreError> {
         self.gate()?;
         self.inner.invite_link().await
+    }
+    async fn usage(&self) -> Result<Option<StoreUsage>, StoreError> {
+        self.gate()?;
+        self.hooks.usage_calls.fetch_add(1, Ordering::SeqCst);
+        Ok(self.hooks.usage.lock().unwrap().clone())
     }
 }
 
@@ -1533,6 +1542,68 @@ async fn the_creator_upgrades_the_crew_storage_once_per_start_and_retries_after_
     b.restart_with(t, vec![cb]).await;
     b.e.catch_up().await;
     assert_eq!(hb.upgrades.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn managers_see_how_full_the_crew_storage_is_and_members_do_not() {
+    let t = Timings { storage_every: Duration::from_millis(400), ..timings() };
+    let (ha, ca) = slow_folder();
+    let (hb, cb) = slow_folder();
+    let a = dev_full("Anna", "1001", t.clone(), vec![ca.clone()], false).await;
+    let b = dev_full("Ben", "1002", t.clone(), vec![cb.clone()], false).await;
+    let (_store, a, mut b, crew, w) = crew_of(a, b, 39).await;
+    // a folder: no limit, nothing to show
+    a.e.catch_up().await;
+    assert_eq!(a.state().await.crews[0].storage, None);
+    let usage = StoreUsage { used_bytes: 850_000_000, limit_bytes: 1_000_000_000, worlds: vec![(w.clone(), 800_000_000), ("unnamed".into(), 50_000_000)] };
+    *ha.usage.lock().unwrap() = Some(usage.clone());
+    *hb.usage.lock().unwrap() = Some(usage);
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    a.e.catch_up().await;
+    b.e.catch_up().await;
+    let name = b.world(&w).await.name;
+    let s = a.state().await.crews[0].storage.clone().expect("the manager sees the storage use");
+    assert_eq!((s.used_bytes, s.limit_bytes), (850_000_000, 1_000_000_000));
+    assert_eq!(s.biggest, [WorldUse { name, bytes: 800_000_000 }], "names as the crew sees them; worlds without one are left out");
+    assert_eq!(b.state().await.crews[0].storage, None, "members don't");
+    assert_eq!(hb.usage_calls.load(Ordering::SeqCst), 0, "a member's app doesn't ask");
+    // asked at most every `storage_every`
+    let calls = ha.usage_calls.load(Ordering::SeqCst);
+    a.e.catch_up().await;
+    a.e.catch_up().await;
+    assert_eq!(ha.usage_calls.load(Ordering::SeqCst), calls);
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    a.e.catch_up().await;
+    assert_eq!(ha.usage_calls.load(Ordering::SeqCst), calls + 1);
+    // Ben becomes a manager: his app shows it too
+    a.e.make_manager(&crew, &b.state().await.device).await.unwrap();
+    b.restart_with(t.clone(), vec![cb.clone()]).await;
+    b.e.catch_up().await;
+    assert!(b.state().await.crews[0].storage.is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_storage_update_is_shown_to_the_creator_and_can_be_tried_again() {
+    let t = timings();
+    let (ha, ca) = slow_folder();
+    let (_hb, cb) = slow_folder();
+    let a = dev_full("Anna", "1001", t.clone(), vec![ca.clone()], false).await;
+    let b = dev_full("Ben", "1002", t.clone(), vec![cb.clone()], false).await;
+    let (_store, mut a, b, crew, _w) = crew_of(a, b, 39).await;
+    Secrets::File(a._dir.path().join("data").join("secrets.json")).set(&format!("{crew}:cloudflare-token"), "tok").unwrap();
+    ha.upgrade_fails.store(true, Ordering::SeqCst);
+    a.restart_with(t.clone(), vec![ca.clone()]).await;
+    a.e.catch_up().await;
+    let failed = a.state().await.crews[0].storage_update_failed.clone();
+    assert!(matches!(failed, Some(ActionError::Store(StoreError::Network))), "{failed:?}");
+    assert!(b.state().await.crews[0].storage_update_failed.is_none());
+    // "Try again" works at once, without waiting for `upgrade_retry` (an hour here)
+    a.e.retry_storage_update(&crew).await.unwrap();
+    assert_eq!(ha.upgrades.load(Ordering::SeqCst), 2);
+    assert!(a.state().await.crews[0].storage_update_failed.is_none());
+    // nothing failed: nothing to try
+    a.e.retry_storage_update(&crew).await.unwrap();
+    assert_eq!(ha.upgrades.load(Ordering::SeqCst), 2);
 }
 
 const MIB: usize = 1024 * 1024;

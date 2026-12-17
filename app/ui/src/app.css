@@ -277,6 +277,14 @@ label.lbl { display: block; font-weight: 600; margin: .9em 0 .3em; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .progress { height: 4px; border-radius: 2px; background: var(--accent-soft); overflow: hidden; margin: .8em 0; }
 .progress i { display: block; height: 100%; background: var(--accent); }
+/* Crew storage (managers): used of the plan's limit, the biggest worlds */
+.storehead { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; flex-wrap: wrap; }
+.storebar { margin: .55em 0 .9em; }
+.storelist { list-style: none; margin: .35em 0 0; padding: 0; }
+.storelist li { display: flex; gap: 1em; align-items: baseline; padding: .4em 0; border-top: 1px solid var(--stroke); }
+.storelist li:first-child { border-top: 0; }
+.storelist .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.storewarn { margin: .9em 0 0; }
 .wizard { max-width: 46em; }
 .wizfoot { display: flex; gap: .6em; justify-content: flex-end; margin-top: 1.6em; flex-wrap: wrap; }
 .wizfoot .grow { flex: 1; }

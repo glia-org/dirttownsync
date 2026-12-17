@@ -63,8 +63,10 @@ members' apps do nothing. A later change that needs a new Durable Object migrati
 `{ old_tag: "v1", new_tag: "v2", … }` for crews already on `v1`.
 
 Version 3 (uploads and downloads in parts) needs no migration: the class, binding and tag `v1`
-stay, and the new tables (`uploads`, `upload_pieces`) are made by the class's constructor with
-`CREATE TABLE IF NOT EXISTS`, next to the crew's existing files. Crews on version 1 or 2 are
+stay, the new tables (`staged`, `pieces`) are made by the class's constructor with
+`CREATE TABLE IF NOT EXISTS`, and the constructor adds the column `meta.content` once
+(`ALTER TABLE`, remembered as `config.schema = 3`), next to the crew's existing files, which stay
+where they are and stay readable. Crews on version 1 or 2 are
 updated the same way. Until a crew's Worker is updated, a 0.1.9 app sends single requests (up to
 20 MB) and shows a larger save as "Too large" with "the crew's storage needs an update".
 
@@ -84,11 +86,12 @@ Every request except `/v1/health`, `/v1/setup`, `/v1/join` and `/v1/preview` car
 | `GET /v1/file?path=` | member | bytes; `404`; `413` above 20 MB (read those in parts) |
 | `GET /v1/file?path=&part=<n>` | member | the n-th 4 MB part, with `X-Size` (the file's size) and `X-Parts` (its number of parts); `416` past the end. A Worker before version 3 ignores `part` and sends the whole file |
 | `PUT /v1/file?path=&mode=new\|own` | member | `201`; `409 exists`; `403` someone else's own path, or `own` on a shared path; `413` above 20 MB (JSON above 64 KB); `422` path outside the layout or `.save` not starting with `DIGSAVEG`; `507 storage_full` |
-| `POST /v1/upload` `{ path, mode, size, sha256 }` | member | `201 { id, part_size }`: an upload in parts; the path and mode rules of `PUT /v1/file`; `409 exists` already at the start (`new`); `413` above 200 MB (JSON above 64 KB); `400` bad size or sha256. A device's earlier, unfinished upload of the same path is dropped |
-| `PUT /v1/upload/<id>/<n>` | that device | `204`; parts in any order, again after a retry (a part already stored is kept, not replaced); each part is 4 MB but the last; `400` wrong length; `413`; `416` past the end; `422 not_a_save` (part 0 of a `.save`); `404` unknown, someone else's or expired upload; `507 storage_full` |
-| `POST /v1/upload/<id>/commit` | that device | `201`; checks every part is there (`422 incomplete`) and the sha256 of the whole file (`422 bad_sha256`, the upload is dropped), then writes it like `PUT /v1/file` in one step: of two commits for one path with `new` exactly one wins, the other gets `409 exists`; `507 storage_full` |
+| `POST /v1/upload` `{ path, mode, size, part_sha256: [hex] }` | member | `201 { id, part_size }`: an upload in parts; `part_sha256` holds the sha256 of each 4 MB part (one per part, lower-case hex); the path and mode rules of `PUT /v1/file`; `409 exists` already at the start (`new`); `413` above 200 MB (JSON above 64 KB); `400` bad size, `400 bad_sha256` wrong number or form of hashes. A device's earlier, unfinished upload of the same path is dropped |
+| `PUT /v1/upload/<id>/<n>` + `X-Sha256: <hex>` | that device | `204`; parts in any order, again after a retry (a part already stored is kept, not replaced); each part is 4 MB but the last; `400 bad_sha256` when `X-Sha256` is missing or not the declared hash of part n, or the bytes don't have it (nothing is stored); `400` wrong length; `413` (also a body without Content-Length past the part's length); `416` past the end; `422 not_a_save` (part 0 of a `.save`); `404` unknown, someone else's, committed or expired upload; `507 storage_full` |
+| `POST /v1/upload/<id>/commit` | that device | `201`; checks every part is there (`422 incomplete`), then makes the file visible like `PUT /v1/file` in one step by linking the stored parts (no copy, no room needed): of two commits for one path with `new` exactly one wins, the other gets `409 exists` and its upload is dropped |
 | `DELETE /v1/upload/<id>` | that device | `204`: the upload and its parts are dropped |
 | `DELETE /v1/file?path=` | member | `204` (also when missing); own paths only by their device, otherwise only `worlds/*/v/*` and `worlds/*/blobs/*` |
+| `GET /v1/usage` | manager | `{ used_bytes, staged_bytes, database_bytes, worlds: [{ world, bytes }] }`: bytes of every stored file plus unfinished uploads (`staged_bytes`), SQLite's own size, and the 10 worlds that take the most (all files under `worlds/<id>/`, every version), largest first; `403` for members |
 | `GET /v1/members` | member | `{ members: [{ device, name, manager, joined_at }] }` |
 | `GET /v1/invite` | manager | `{ join_code }`, or `null` for a manager who did not make the current code; `403` for members |
 | `POST /v1/invite` | manager | `{ join_code }`: new code; old links answer `410 link_renewed`; keys keep working |
@@ -101,18 +104,51 @@ Paths the Worker accepts: `crew.json`, `members/<id>.json`, `batons/<id>.json`,
 `worlds/<id>/world.json`, `worlds/<id>/{name,choice,v}/<name>.json`,
 `worlds/<id>/blobs/<64 hex>.save` (`<id>`: 1–64 of `A–Z a–z 0–9 _ -`).
 
-Storage: files in 1 MB pieces (`files`), their size, Worker time and writer (`meta`), devices
+Storage: files in 1 MB pieces, their size, Worker time, writer and where the pieces are (`meta`), devices
 with the sha256 of their key (`devices`), the sha256 of the join code and of earlier codes
 (`config`). The join code itself is not stored; the manager who made the current one keeps a
 copy sealed with their own device key (AES-GCM, key derived with HKDF), so only that manager
 can read it back. Key, code and setup-secret checks compare hashes in constant time.
-Files up to 4 MB, and every file for a Worker before version 3, go in one request. Larger files
-go in 4 MB parts (spec amendments: saves up to 200 MB), so no request and no Worker memory holds a
-whole save: parts wait in `upload_pieces` (1 MB rows) until the commit, which hashes them one at
-a time (`crypto.DigestStream`) and copies them into `files` in one transaction. An upload not
-continued for an hour (`uploads.expires`, renewed by each part) is dropped by the Durable
-Object's alarm. A write that finds no room (`SQLITE_FULL`) answers `507 storage_full`; other
-plan limits answer `429 quota`.
+Files up to 4 MB, and every file for a Worker before version 3, go in one request; their pieces
+are kept under their path (`files`, `meta.content` NULL), as every file of a crew from before
+version 3 is. Larger files go in 4 MB parts (spec amendments: saves up to 200 MB), so no request
+and no Worker memory holds a whole save: each part is hashed on arrival and stored in `pieces`
+(1 MB rows) under the upload's ID only when it has its declared sha256. The commit checks that
+every part is there and, in one transaction, writes the `meta` row with `content` = the upload's
+ID and drops the `staged` row: the pieces stay where they are and now belong to the file. The
+Worker never hashes the whole file; the app that receives a save checks its sha256 (the blob's
+name) before placing or restoring it. An upload not continued for an hour (`staged.expires`,
+renewed by each part) is dropped by the Durable Object's alarm with its pieces; a committed
+upload has no `staged` row any more, so the alarm never touches its pieces. Deleting or
+replacing a file frees its pieces, wherever they are. Request bodies are read with a running
+count and refused (`413`) past their limit, with or without a Content-Length. A write that
+finds no room (`SQLITE_FULL`) answers `507 storage_full`; other plan limits answer `429 quota`.
+
+### Cost of one save (measured)
+
+Measured on Miniflare with a copy of the Worker that sums `cursor.rowsWritten` and reads
+`sql.databaseSize` (version 3, linking commit; the review of 2026-12-17 measured the copying
+commit that came before it):
+
+| File | Begin | Parts | Commit | Total (+1 alarm) | Later delete | Before (copying commit) |
+|------|-------|-------|--------|------------------|--------------|-------------------------|
+| 20 MiB | 2 | 45 | 3 | 51 | 21 | 111 |
+| 200 MiB | 2 | 450 | 3 | 456 | 201 | 1,056 |
+
+- Storage: the database grows by the file's size once (200 MiB save: 210 MB after the parts,
+  the same after the commit, back to the start after the delete). The copying commit needed
+  twice the size free.
+- Free plan: 100,000 rows written per day per account, so about 219 saves of 200 MiB a day, or
+  about 152 with their later pruning, before every other write of the crew.
+- The commit of a 200 MiB save took 3 ms locally (before: 4.2 s for hash and copy), so it no
+  longer risks the free plan's CPU limit; each part costs one sha256 of 4 MB.
+
+### Storage limit
+
+The app plans with 1 GB per crew (`STORAGE_LIMIT` in `crates/store-cloudflare/src/store.rs`),
+the free plan's Durable Object storage per object. Cloudflare's documentation is inconsistent
+here: one page gives 1 GB per object on the free plan, another 10 GB. Managers see the use
+against this limit on the Crew page (`GET /v1/usage`).
 
 ## Develop and test
 
@@ -120,9 +156,11 @@ Install the dev tools once (Windows, from WSL: `cmd.exe /c "npm install"` in thi
 
 - `npm test`: Worker tests on Miniflare (`test/worker.test.mjs`): setup, join, keys,
   managers, remove, renew, files, limits, 20 MB round trip, concurrent `write_new`, paging;
-  uploads and downloads in parts (25 MB, parts out of order and again, commit checks, magic in
-  the first part, 200 MB limit, concurrent commits, expiry and the alarm's cleanup, storage
-  full). Two bindings exist for these tests only: `TEST_UPLOAD_TTL_MS` (upload life) and
+  uploads and downloads in parts (25 MB, parts out of order and again, per-part sha256 and
+  mismatches, commit checks, magic in the first part, 200 MB limit, concurrent commits, linking
+  without a copy, expiry that keeps committed pieces, deletes that free pieces, storage full),
+  storage use, bodies without Content-Length, and a version-2 crew's files after the update
+  (`test/fixtures/worker-v2.js`, the Worker of app 0.1.8). Two bindings exist for these tests only: `TEST_UPLOAD_TTL_MS` (upload life) and
   `TEST_STORAGE_BYTES` (writes past this size fail as full); the app never sets them.
 - `npm run dev`: the Worker on `http://127.0.0.1:8787` with `SETUP_SECRET=dev-setup-secret`.
 - Rust adapter against it (spec §5.1 contract tests): start a Worker with fresh state, then run

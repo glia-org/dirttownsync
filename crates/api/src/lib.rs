@@ -259,6 +259,29 @@ pub struct CrewView {
     pub differences: Vec<Difference>,
     /// Only for managers (amendments: invite).
     pub invite_link: Option<String>,
+    /// How full the crew's storage is. Only for managers, and only for storage with a limit
+    /// (a Cloudflare crew); `None` while unknown.
+    #[serde(default)]
+    pub storage: Option<StorageUse>,
+    /// The creator's app could not bring the crew's storage up to this app's version; tried
+    /// again after `Timings::upgrade_retry` or with `Backend::retry_storage_update`.
+    #[serde(default)]
+    pub storage_update_failed: Option<ActionError>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StorageUse {
+    pub used_bytes: u64,
+    pub limit_bytes: u64,
+    /// The worlds that take the most, every stored version counted, largest first.
+    pub biggest: Vec<WorldUse>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WorldUse {
+    /// The world's name as the crew sees it.
+    pub name: String,
+    pub bytes: u64,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -394,6 +417,9 @@ pub trait Backend: Send + Sync {
     async fn choose_version(&self, world: &str, head: &str) -> Result<(), ActionError>;
     /// Tries again at once to send a world's newest save that could not be sent.
     async fn send_now(&self, world: &str) -> Result<(), ActionError>;
+    /// The creator's app tries again at once to update the crew's storage
+    /// (`CrewView::storage_update_failed`).
+    async fn retry_storage_update(&self, crew: &str) -> Result<(), ActionError>;
 
     /// Deploys the crew Worker to the creator's Cloudflare account; returns the invite link.
     /// Reports steps through `EventSink::progress` with op `create_crew`.
@@ -426,6 +452,21 @@ pub trait CrewStore: Store {
     async fn renew_invite(&self) -> Result<String, StoreError>;
     /// The current invite link, if this device may see it (managers only).
     async fn invite_link(&self) -> Result<Option<String>, StoreError>;
+    /// How much the storage holds and how much it may hold, for managers; `None` for a storage
+    /// without such a limit, for members, or when the storage can't tell.
+    async fn usage(&self) -> Result<Option<StoreUsage>, StoreError> {
+        Ok(None)
+    }
+}
+
+/// What a crew's storage holds (`CrewStore::usage`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StoreUsage {
+    /// Every stored file and unfinished upload.
+    pub used_bytes: u64,
+    pub limit_bytes: u64,
+    /// Bytes per world ID (every stored file under `worlds/<id>/`), largest first.
+    pub worlds: Vec<(String, u64)>,
 }
 
 /// What the engine keeps (in `crews/<crew>.json` plus the credential store) to reconnect.

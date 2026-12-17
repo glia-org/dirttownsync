@@ -967,7 +967,12 @@
      "workshop_item": 3300002
     }
    ],
-   "invite_link": "dirttown-sync://join/cf/sunday-diggers.example.workers.dev#k7Qp2vXe9LmR4tZa"
+   "invite_link": "dirttown-sync://join/cf/sunday-diggers.example.workers.dev#k7Qp2vXe9LmR4tZa",
+      "storage": { "used_bytes": 612400000, "limit_bytes": 1000000000, "biggest": [
+        { "name": "Valley – quarry", "bytes": 428000000 }, { "name": "Valley – the big road", "bytes": 73500000 },
+        { "name": "Valley – river crossing", "bytes": 29700000 }, { "name": "Flower Hill – lake cabin", "bytes": 28800000 },
+        { "name": "Flower Hill – sand pit with Anna", "bytes": 25200000 } ] },
+      "storage_update_failed": null
   }
  ],
  "settings": {

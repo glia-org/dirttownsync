@@ -444,6 +444,7 @@ pub fn run() {
             commands::take_over,
             commands::choose_version,
             commands::send_now,
+            commands::retry_storage_update,
             commands::create_crew_cloudflare,
             commands::create_crew_folder,
             commands::preview_join,

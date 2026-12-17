@@ -33,6 +33,7 @@ export const api = {
   takeOver: (world: string) => call<void>('take_over', { world }),
   chooseVersion: (world: string, head: string) => call<void>('choose_version', { world, head }),
   sendNow: (world: string) => call<void>('send_now', { world }),
+  retryStorageUpdate: (crew: string) => call<void>('retry_storage_update', { crew }),
   createCrewCloudflare: (name: string, apiToken: string) => call<string>('create_crew_cloudflare', { name, apiToken }),
   createCrewFolder: (name: string, folder: string) => call<string>('create_crew_folder', { name, folder }),
   previewJoin: (link: string) => call<JoinPreview>('preview_join', { link }),

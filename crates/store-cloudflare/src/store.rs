@@ -3,7 +3,7 @@
 use crate::http::{enc, hex, Http, HttpRequest, HttpResponse};
 use crate::link;
 use async_trait::async_trait;
-use dts_api::{CrewStore, Entry, FileLimit, Store, StoreError};
+use dts_api::{CrewStore, Entry, FileLimit, Store, StoreError, StoreUsage};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
@@ -17,6 +17,9 @@ pub const MAX_SINGLE: usize = 20 * 1024 * 1024;
 pub const MAX_JSON: usize = 64 * 1024;
 /// Files above one part go in parts; the Worker names the size it uses at the start of an upload.
 pub const PART: usize = 4 * 1024 * 1024;
+/// What one crew may store: the Durable Object storage per object of Cloudflare's free plan.
+/// Cloudflare's pages give 1 GB in one place and 10 GB in another; the app plans with 1 GB.
+pub const STORAGE_LIMIT: u64 = 1_000_000_000;
 /// The first Worker version that takes uploads and downloads in parts.
 const PARTS_VERSION: u64 = 3;
 /// Each part is tried this often before the transfer fails.
@@ -122,17 +125,24 @@ impl CloudflareStore {
     }
 
     /// An upload in parts: begin (the Worker checks path, mode, size and whether the path
-    /// exists), each part (tried again on its own after a network failure), commit (the Worker
-    /// checks size and sha256 and writes the file in one step). A failed upload is dropped.
+    /// exists, and keeps each part's sha256), each part with its sha256 (tried again on its own
+    /// after a network failure; the Worker stores it only when the bytes match), commit (the
+    /// Worker checks every part is there and makes the file visible in one step). A failed
+    /// upload is dropped. The whole file's sha256 is checked by the app that receives it.
     async fn put_parts(&self, path: &str, mode: &str, data: &[u8]) -> Result<(), StoreError> {
-        let sha = hex(&Sha256::digest(data));
-        let begin = json!({ "path": path, "mode": mode, "size": data.len(), "sha256": sha });
+        let hashes: Vec<String> = data.chunks(PART).map(|c| hex(&Sha256::digest(c))).collect();
+        let begin = json!({ "path": path, "mode": mode, "size": data.len(), "part_sha256": hashes });
         let v = self.call(self.req("POST", "/v1/upload").json(&begin)).await?.json();
         let id = v["id"].as_str().ok_or_else(|| StoreError::Other("bad upload answer".into()))?.to_string();
-        let part = v["part_size"].as_u64().map(|p| p as usize).filter(|p| *p > 0).unwrap_or(PART);
         let r = async {
-            for (n, chunk) in data.chunks(part).enumerate() {
-                let req = self.req("PUT", &format!("/v1/upload/{id}/{n}")).bytes("application/octet-stream", chunk.to_vec());
+            if v["part_size"].as_u64() != Some(PART as u64) {
+                return Err(StoreError::Other("unexpected part size".into()));
+            }
+            for (n, chunk) in data.chunks(PART).enumerate() {
+                let req = self
+                    .req("PUT", &format!("/v1/upload/{id}/{n}"))
+                    .header("X-Sha256", hashes[n].clone())
+                    .bytes("application/octet-stream", chunk.to_vec());
                 self.call_again(req).await?;
             }
             self.commit(&id, path, data.len()).await
@@ -304,6 +314,22 @@ impl CrewStore for CloudflareStore {
         Ok(link::invite_link(&self.host, code))
     }
 
+    /// From `GET /v1/usage` (Worker version 3 and later, managers only): `None` for members and
+    /// for an older Worker.
+    async fn usage(&self) -> Result<Option<StoreUsage>, StoreError> {
+        let v = match self.call(self.req("GET", "/v1/usage")).await {
+            Ok(res) => res.json(),
+            Err(StoreError::Unauthorized | StoreError::NotFound) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let used = v["used_bytes"].as_u64().ok_or_else(|| StoreError::Other("bad usage answer".into()))?;
+        let worlds = v["worlds"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|w| Some((w["world"].as_str()?.to_string(), w["bytes"].as_u64()?))).collect())
+            .unwrap_or_default();
+        Ok(Some(StoreUsage { used_bytes: used, limit_bytes: STORAGE_LIMIT, worlds }))
+    }
+
     /// `None` for members who are not managers, and for a manager who did not make the
     /// current link (the Worker keeps the code only for the manager who made it).
     async fn invite_link(&self) -> Result<Option<String>, StoreError> {
@@ -390,7 +416,7 @@ mod tests {
     async fn a_large_file_goes_up_in_parts_and_a_lost_part_is_sent_again() {
         use std::sync::atomic::{AtomicU32, Ordering};
         let data = save(9 * 1024 * 1024 + 5);
-        let sha = hex(&Sha256::digest(&data));
+        let hashes: Vec<String> = data.chunks(PART).map(|c| hex(&Sha256::digest(c))).collect();
         let drops = Arc::new(AtomicU32::new(1));
         let d = drops.clone();
         let fake = Arc::new(FakeHttp::new(move |r| match (r.method, r.url.trim_start_matches("https://h.workers.dev")) {
@@ -400,12 +426,18 @@ mod tests {
                 assert!(["worlds/W/blobs/x.save", "worlds/W/blobs/y.save"].contains(&v["path"].as_str().unwrap()));
                 assert_eq!(v["mode"], "new");
                 assert_eq!(v["size"], 9 * 1024 * 1024 + 5);
-                assert_eq!(v["sha256"], sha.as_str());
+                assert_eq!(v["part_sha256"], json!(hashes));
                 ok(201, json!({ "id": "U1", "part_size": PART }))
             }
             // the second part's first try gets no answer
             ("PUT", "/v1/upload/U1/1") if d.fetch_sub(1, Ordering::SeqCst) == 1 => Err("reset".into()),
-            ("PUT", p) if p.starts_with("/v1/upload/U1/") => ok(204, json!(null)),
+            ("PUT", p) if p.starts_with("/v1/upload/U1/") => {
+                // each part carries its own sha256
+                let n: usize = p.rsplit('/').next().unwrap().parse().unwrap();
+                assert_eq!(r.header_value("X-Sha256"), Some(hex(&Sha256::digest(&r.body)).as_str()));
+                assert_eq!(r.header_value("X-Sha256"), Some(hashes[n].as_str()));
+                ok(204, json!(null))
+            }
             ("POST", "/v1/upload/U1/commit") => ok(201, json!(null)),
             ("PUT", u) if u.starts_with("/v1/file?") => ok(201, json!(null)),
             (m, u) => Err(format!("unexpected {m} {u}")),
@@ -525,6 +557,26 @@ mod tests {
         // a file above 20 MB asked for whole (as a 0.1.8 app does) is refused: too large
         let s3 = quick(Arc::new(FakeHttp::new(|_| ok(413, json!({ "error": "too_large" })))));
         assert_eq!(s3.read("worlds/W/blobs/x.save").await, Err(StoreError::TooLarge));
+    }
+
+    #[tokio::test]
+    async fn usage_is_read_for_managers_with_the_plan_limit() {
+        let s = quick(Arc::new(FakeHttp::new(|r| {
+            assert!(r.url.ends_with("/v1/usage"));
+            ok(200, json!({ "used_bytes": 350_000_000u64, "staged_bytes": 0, "database_bytes": 351_000_000u64,
+                "worlds": [{ "world": "W1", "bytes": 300_000_000u64 }, { "world": "W2", "bytes": 50_000_000u64 }] }))
+        })));
+        assert_eq!(
+            s.usage().await,
+            Ok(Some(StoreUsage { used_bytes: 350_000_000, limit_bytes: STORAGE_LIMIT, worlds: vec![("W1".into(), 300_000_000), ("W2".into(), 50_000_000)] }))
+        );
+        // members (403) and Workers before version 3 (404): nothing to show
+        let s = quick(Arc::new(FakeHttp::new(|_| ok(403, json!({ "error": "not_manager" })))));
+        assert_eq!(s.usage().await, Ok(None));
+        let s = quick(Arc::new(FakeHttp::new(|_| ok(404, json!({ "error": "not_found" })))));
+        assert_eq!(s.usage().await, Ok(None));
+        let s = quick(Arc::new(FakeHttp::new(|_| Err("dns".into()))));
+        assert_eq!(s.usage().await, Err(StoreError::Network));
     }
 
     #[tokio::test]

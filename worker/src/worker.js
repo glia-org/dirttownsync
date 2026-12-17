@@ -17,6 +17,7 @@ const MAX_JSON = 64 * 1024; // JSON files at most 64 KB
 const PIECE = 1024 * 1024; // SQLite rows are limited to 2 MB; 1 MB pieces leave room
 const PART = 4 * PIECE; // one request of an upload or a download in parts
 const UPLOAD_TTL = 60 * 60 * 1000; // an upload not continued for an hour is dropped
+const BIGGEST = 10; // worlds named in GET /v1/usage
 const PAGE = 1000; // list page size
 const SAVE_MAGIC = "DIGSAVEG";
 
@@ -32,6 +33,7 @@ const LAYOUT = [
 const OWN = /^(members|batons)\/([A-Za-z0-9_-]{1,64})\.json$/;
 const PRUNABLE = new RegExp(`^worlds/${ID}/(v|blobs)/`);
 const DEVICE = new RegExp(`^${ID}$`);
+const SHA256 = /^[0-9a-f]{64}$/;
 
 export default {
   async fetch(request, env) {
@@ -49,16 +51,28 @@ export class Crew extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    // A file's bytes are either in `files` under its path (single PUT, and every file from before
+    // version 3) or in `pieces` under the content ID that `meta.content` names (uploads in parts:
+    // the pieces stay where they were staged, the commit only links them).
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS files (path TEXT, piece INT, data BLOB, PRIMARY KEY (path, piece));
       CREATE TABLE IF NOT EXISTS meta (path TEXT PRIMARY KEY, size INT, written_at TEXT, writer TEXT);
       CREATE TABLE IF NOT EXISTS devices (device TEXT PRIMARY KEY, name TEXT, key_hash TEXT,
         manager INT, joined_at TEXT, invite_box TEXT);
       CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT);
-      CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, path TEXT, mode TEXT, size INT, sha256 TEXT,
+      CREATE TABLE IF NOT EXISTS staged (id TEXT PRIMARY KEY, path TEXT, mode TEXT, size INT, part_sha256 TEXT,
         device TEXT, expires INT);
-      CREATE TABLE IF NOT EXISTS upload_pieces (id TEXT, piece INT, data BLOB, PRIMARY KEY (id, piece));
+      CREATE TABLE IF NOT EXISTS pieces (content TEXT, piece INT, data BLOB, PRIMARY KEY (content, piece));
     `);
+    // Version 3 adds `meta.content` to a crew's existing table (NULL: the file is in `files`).
+    if (this.cfg("schema") !== "3") {
+      try {
+        this.sql.exec("ALTER TABLE meta ADD COLUMN content TEXT");
+      } catch (e) {
+        if (!/duplicate column/i.test(String(e && e.message))) throw e;
+      }
+      this.setCfg("schema", "3");
+    }
     // Tests only: how long an upload lives, and a storage size after which writes fail as full.
     this.uploadTtl = Number(env.TEST_UPLOAD_TTL_MS) || UPLOAD_TTL;
     this.testCapacity = Number(env.TEST_STORAGE_BYTES) || 0;
@@ -103,6 +117,7 @@ export class Crew extends DurableObject {
       if (sub !== undefined && sub !== "commit" && m === "PUT") return this.putPart(me, id, Number(sub), request);
       if (sub === undefined && m === "DELETE") return this.abortUpload(me, id);
     }
+    if (p === "/v1/usage" && m === "GET") return this.usage(me);
     if (p === "/v1/members" && m === "GET") return this.members();
     if (p === "/v1/invite" && m === "GET") return this.getInvite(me, request);
     if (p === "/v1/invite" && m === "POST") return this.renewInvite(me, request);
@@ -253,9 +268,9 @@ export class Crew extends DurableObject {
   // Without `part` the whole file in one answer (as in v2), only up to 20 MB. With `part=n` its
   // n-th 4 MB part, with the file's size and number of parts in X-Size and X-Parts.
   read(path, part) {
-    const meta = this.sql.exec("SELECT size FROM meta WHERE path = ?", path).toArray();
+    const meta = this.sql.exec("SELECT size, content FROM meta WHERE path = ?", path).toArray();
     if (!meta.length) throw new HttpError(404, "not_found");
-    const size = meta[0].size;
+    const { size, content } = meta[0];
     const parts = Math.max(1, Math.ceil(size / PART));
     let from = 0;
     let to = size;
@@ -272,10 +287,10 @@ export class Crew extends DurableObject {
     }
     const out = new Uint8Array(to - from);
     let at = 0;
-    const rows = this.sql.exec(
-      "SELECT data FROM files WHERE path = ? AND piece >= ? AND piece < ? ORDER BY piece",
-      path, Math.floor(from / PIECE), Math.ceil(to / PIECE),
-    );
+    const [first, end] = [Math.floor(from / PIECE), Math.ceil(to / PIECE)];
+    const rows = content === null
+      ? this.sql.exec("SELECT data FROM files WHERE path = ? AND piece >= ? AND piece < ? ORDER BY piece", path, first, end)
+      : this.sql.exec("SELECT data FROM pieces WHERE content = ? AND piece >= ? AND piece < ? ORDER BY piece", content, first, end);
     for (const row of rows) {
       const piece = new Uint8Array(row.data);
       out.set(piece, at);
@@ -300,7 +315,7 @@ export class Crew extends DurableObject {
     if (!this.testCapacity) return;
     const used =
       this.sql.exec("SELECT COALESCE(SUM(length(data)), 0) AS n FROM files").one().n +
-      this.sql.exec("SELECT COALESCE(SUM(length(data)), 0) AS n FROM upload_pieces").one().n;
+      this.sql.exec("SELECT COALESCE(SUM(length(data)), 0) AS n FROM pieces").one().n;
     if (used + extra > this.testCapacity) throw new Error("database or disk is full: SQLITE_FULL");
   }
 
@@ -311,8 +326,7 @@ export class Crew extends DurableObject {
       await drain(request);
       throw new HttpError(413, "too_large");
     }
-    const data = new Uint8Array(await request.arrayBuffer());
-    if (data.length > limit) throw new HttpError(413, "too_large");
+    const data = await readBody(request, limit);
     if (path.endsWith(".save")) {
       const head = new TextDecoder().decode(data.subarray(0, SAVE_MAGIC.length));
       if (head !== SAVE_MAGIC) throw new HttpError(422, "not_a_save");
@@ -323,14 +337,14 @@ export class Crew extends DurableObject {
       const exists = this.sql.exec("SELECT 1 FROM meta WHERE path = ?", path).toArray().length > 0;
       if (exists && mode === "new") throw new HttpError(409, "exists");
       this.checkCapacity(data.length);
-      this.sql.exec("DELETE FROM files WHERE path = ?", path);
+      this.dropContent(path);
       const pieces = Math.max(1, Math.ceil(data.length / PIECE));
       for (let n = 0; n < pieces; n++) {
         const piece = data.slice(n * PIECE, (n + 1) * PIECE).buffer;
         this.sql.exec("INSERT INTO files (path, piece, data) VALUES (?, ?, ?)", path, n, piece);
       }
       this.sql.exec(
-        "INSERT OR REPLACE INTO meta (path, size, written_at, writer) VALUES (?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO meta (path, size, written_at, writer, content) VALUES (?, ?, ?, ?, NULL)",
         path, data.length, now(), me.device,
       );
     });
@@ -339,10 +353,14 @@ export class Crew extends DurableObject {
 
   // ------------------------------------------------------------ uploads in parts (v3)
   //
-  // POST /v1/upload { path, mode, size, sha256 } → { id, part_size }; PUT /v1/upload/<id>/<n>
-  // with each 4 MB part (any order, again on a retry); POST /v1/upload/<id>/commit checks size
-  // and sha256 of the whole file and writes it like PUT /v1/file, in one step. An upload not
-  // continued for an hour is dropped (alarm), as is one that is aborted (DELETE /v1/upload/<id>).
+  // POST /v1/upload { path, mode, size, part_sha256: [sha256 of each 4 MB part] } → { id, part_size };
+  // PUT /v1/upload/<id>/<n> with each part and its sha256 in X-Sha256 (any order, again on a
+  // retry): a part is stored only when its bytes have the declared sha256. POST
+  // /v1/upload/<id>/commit checks that every part is there and makes the file visible by linking
+  // the staged pieces (no copy, no hash of the whole file), with the rules of PUT /v1/file, in one
+  // step. An upload not continued for an hour is dropped (alarm), as is one that is aborted
+  // (DELETE /v1/upload/<id>). The whole file's sha256 is checked by the receiving app (the blob's
+  // name is its sha256).
 
   async beginUpload(me, request) {
     const body = await readJson(request);
@@ -352,7 +370,10 @@ export class Crew extends DurableObject {
     const size = body.size;
     if (!Number.isSafeInteger(size) || size < 1) throw new HttpError(400, "bad_size");
     if (size > limit) throw new HttpError(413, "too_large");
-    if (typeof body.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(body.sha256)) throw new HttpError(400, "bad_sha256");
+    const hashes = body.part_sha256;
+    if (!Array.isArray(hashes) || hashes.length !== Math.ceil(size / PART) || !hashes.every((h) => typeof h === "string" && SHA256.test(h))) {
+      throw new HttpError(400, "bad_sha256");
+    }
     if (mode === "new" && this.sql.exec("SELECT 1 FROM meta WHERE path = ?", path).toArray().length) {
       throw new HttpError(409, "exists");
     }
@@ -360,21 +381,22 @@ export class Crew extends DurableObject {
     const id = b64url(randomBytes(16));
     this.ctx.storage.transactionSync(() => {
       // one upload per device and path: a new one replaces an earlier, unfinished one
-      for (const row of this.sql.exec("SELECT id FROM uploads WHERE device = ? AND path = ?", me.device, path).toArray()) {
+      for (const row of this.sql.exec("SELECT id FROM staged WHERE device = ? AND path = ?", me.device, path).toArray()) {
         this.dropUpload(row.id);
       }
       this.sql.exec(
-        "INSERT INTO uploads (id, path, mode, size, sha256, device, expires) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        id, path, mode, size, body.sha256, me.device, Date.now() + this.uploadTtl,
+        "INSERT INTO staged (id, path, mode, size, part_sha256, device, expires) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        id, path, mode, size, JSON.stringify(hashes), me.device, Date.now() + this.uploadTtl,
       );
     });
     await this.scheduleCleanup();
     return json(201, { id, part_size: PART });
   }
 
-  // The upload `id` of this device, or 404 (unknown, someone else's, or expired and dropped).
+  // The unfinished upload `id` of this device, or 404 (unknown, someone else's, committed, or
+  // expired and dropped).
   upload(me, id) {
-    const rows = this.sql.exec("SELECT * FROM uploads WHERE id = ?", id).toArray();
+    const rows = this.sql.exec("SELECT * FROM staged WHERE id = ?", id).toArray();
     if (!rows.length || rows[0].device !== me.device) throw new HttpError(404, "no_upload");
     if (rows[0].expires < Date.now()) {
       this.ctx.storage.transactionSync(() => this.dropUpload(id));
@@ -401,73 +423,62 @@ export class Crew extends DurableObject {
       await drain(request);
       throw new HttpError(413, "too_large");
     }
-    const data = new Uint8Array(await request.arrayBuffer());
+    const sha = JSON.parse(up.part_sha256)[n];
+    if ((request.headers.get("X-Sha256") || "").toLowerCase() !== sha) {
+      await drain(request);
+      throw new HttpError(400, "bad_sha256");
+    }
+    const data = await readBody(request, expected);
     if (data.length !== expected) throw new HttpError(400, "bad_part");
     if (n === 0 && up.path.endsWith(".save")) {
       const head = new TextDecoder().decode(data.subarray(0, SAVE_MAGIC.length));
       if (head !== SAVE_MAGIC) throw new HttpError(422, "not_a_save");
     }
+    if (hex(await crypto.subtle.digest("SHA-256", data)) !== sha) throw new HttpError(400, "bad_sha256");
     this.ctx.storage.transactionSync(() => {
-      // dropped while the part travelled
-      if (!this.sql.exec("SELECT 1 FROM uploads WHERE id = ?", id).toArray().length) throw new HttpError(404, "no_upload");
+      // dropped or committed while the part travelled
+      if (!this.sql.exec("SELECT 1 FROM staged WHERE id = ?", id).toArray().length) throw new HttpError(404, "no_upload");
       // A part is stored whole or not at all, and once stored it stays: a resent part (a retry)
-      // is not written again, so a commit hashing this upload meanwhile copies what it hashed.
+      // is not written again.
       const first = (n * PART) / PIECE;
       const stored = this.sql
-        .exec("SELECT COUNT(*) AS n FROM upload_pieces WHERE id = ? AND piece >= ? AND piece < ?", id, first, first + PART / PIECE)
+        .exec("SELECT COUNT(*) AS n FROM pieces WHERE content = ? AND piece >= ? AND piece < ?", id, first, first + PART / PIECE)
         .one().n;
       if (!stored) {
         this.checkCapacity(data.length);
         for (let k = 0; k * PIECE < data.length; k++) {
           const piece = data.slice(k * PIECE, (k + 1) * PIECE).buffer;
-          this.sql.exec("INSERT INTO upload_pieces (id, piece, data) VALUES (?, ?, ?)", id, first + k, piece);
+          this.sql.exec("INSERT INTO pieces (content, piece, data) VALUES (?, ?, ?)", id, first + k, piece);
         }
       }
-      this.sql.exec("UPDATE uploads SET expires = ? WHERE id = ?", Date.now() + this.uploadTtl, id);
+      this.sql.exec("UPDATE staged SET expires = ? WHERE id = ?", Date.now() + this.uploadTtl, id);
     });
     return new Response(null, { status: 204 });
   }
 
-  async commitUpload(me, id) {
+  // No await: the checks and the link are one step, so of two concurrent commits for one path
+  // exactly one wins (as in write()), and the file is visible whole or not at all.
+  commitUpload(me, id) {
     const up = this.upload(me, id);
     const pieces = Math.ceil(up.size / PIECE);
-    const have = this.sql
-      .exec("SELECT COUNT(*) AS n, COALESCE(SUM(length(data)), 0) AS bytes FROM upload_pieces WHERE id = ?", id)
-      .one();
-    if (have.n !== pieces || have.bytes !== up.size) throw new HttpError(422, "incomplete");
-    // The sha256 of the whole file, one piece at a time (never the whole file in memory).
-    const digest = new crypto.DigestStream("SHA-256");
-    const writer = digest.getWriter();
-    for (let k = 0; k < pieces; k++) {
-      const rows = this.sql.exec("SELECT data FROM upload_pieces WHERE id = ? AND piece = ?", id, k).toArray();
-      if (!rows.length) throw new HttpError(422, "incomplete");
-      await writer.write(new Uint8Array(rows[0].data));
-    }
-    await writer.close();
-    const sha = [...new Uint8Array(await digest.digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    if (sha !== up.sha256) {
-      this.ctx.storage.transactionSync(() => this.dropUpload(id));
-      throw new HttpError(422, "bad_sha256");
-    }
-    // No await from here on: as in write(), of two concurrent commits for one path exactly one wins.
     const result = this.ctx.storage.transactionSync(() => {
-      const still = this.sql.exec("SELECT COUNT(*) AS n FROM upload_pieces WHERE id = ?", id).one().n;
-      if (!this.sql.exec("SELECT 1 FROM uploads WHERE id = ?", id).toArray().length || still !== pieces) {
-        throw new HttpError(404, "no_upload");
-      }
+      // Every part was checked against its declared sha256 when it was stored.
+      const have = this.sql
+        .exec("SELECT COUNT(*) AS n, COALESCE(SUM(length(data)), 0) AS bytes FROM pieces WHERE content = ?", id)
+        .one();
+      if (have.n !== pieces || have.bytes !== up.size) throw new HttpError(422, "incomplete");
       const exists = this.sql.exec("SELECT 1 FROM meta WHERE path = ?", up.path).toArray().length > 0;
       if (exists && up.mode === "new") {
         this.dropUpload(id);
         return "exists";
       }
-      this.checkCapacity(up.size);
-      this.sql.exec("DELETE FROM files WHERE path = ?", up.path);
-      this.sql.exec("INSERT INTO files (path, piece, data) SELECT ?, piece, data FROM upload_pieces WHERE id = ?", up.path, id);
+      this.dropContent(up.path);
       this.sql.exec(
-        "INSERT OR REPLACE INTO meta (path, size, written_at, writer) VALUES (?, ?, ?, ?)",
-        up.path, up.size, now(), me.device,
+        "INSERT OR REPLACE INTO meta (path, size, written_at, writer, content) VALUES (?, ?, ?, ?, ?)",
+        up.path, up.size, now(), me.device, id,
       );
-      this.dropUpload(id);
+      // The pieces stay: they are the file's now, and no longer an upload the alarm may drop.
+      this.sql.exec("DELETE FROM staged WHERE id = ?", id);
       return "ok";
     });
     if (result === "exists") throw new HttpError(409, "exists");
@@ -475,24 +486,25 @@ export class Crew extends DurableObject {
   }
 
   abortUpload(me, id) {
-    const rows = this.sql.exec("SELECT device FROM uploads WHERE id = ?", id).toArray();
+    const rows = this.sql.exec("SELECT device FROM staged WHERE id = ?", id).toArray();
     if (rows.length && rows[0].device === me.device) this.ctx.storage.transactionSync(() => this.dropUpload(id));
     return new Response(null, { status: 204 });
   }
 
+  // Only for an unfinished upload (a row in `staged`): a committed one's pieces belong to its file.
   dropUpload(id) {
-    this.sql.exec("DELETE FROM upload_pieces WHERE id = ?", id);
-    this.sql.exec("DELETE FROM uploads WHERE id = ?", id);
+    this.sql.exec("DELETE FROM pieces WHERE content = ?", id);
+    this.sql.exec("DELETE FROM staged WHERE id = ?", id);
   }
 
   dropExpired() {
-    const old = this.sql.exec("SELECT id FROM uploads WHERE expires < ?", Date.now()).toArray();
+    const old = this.sql.exec("SELECT id FROM staged WHERE expires < ?", Date.now()).toArray();
     if (old.length) this.ctx.storage.transactionSync(() => { for (const r of old) this.dropUpload(r.id); });
   }
 
   // An alarm at the next expiry, so abandoned uploads free their space without further requests.
   async scheduleCleanup() {
-    const next = this.sql.exec("SELECT MIN(expires) AS t FROM uploads").one().t;
+    const next = this.sql.exec("SELECT MIN(expires) AS t FROM staged").one().t;
     if (next === null) return;
     const set = await this.ctx.storage.getAlarm();
     if (set === null || set > next) await this.ctx.storage.setAlarm(next + 1000);
@@ -510,15 +522,41 @@ export class Crew extends DurableObject {
     } else if (!PRUNABLE.test(path)) {
       throw new HttpError(403, "not_deletable");
     }
-    this.deleteFile(path);
+    this.ctx.storage.transactionSync(() => this.dropFile(path));
     return new Response(null, { status: 204 });
   }
 
-  deleteFile(path) {
-    this.ctx.storage.transactionSync(() => {
-      this.sql.exec("DELETE FROM files WHERE path = ?", path);
-      this.sql.exec("DELETE FROM meta WHERE path = ?", path);
-    });
+  // Frees a file's bytes, wherever they are; its `meta` row stays (the caller replaces or drops it).
+  dropContent(path) {
+    const rows = this.sql.exec("SELECT content FROM meta WHERE path = ?", path).toArray();
+    this.sql.exec("DELETE FROM files WHERE path = ?", path);
+    if (rows.length && rows[0].content !== null) this.sql.exec("DELETE FROM pieces WHERE content = ?", rows[0].content);
+  }
+
+  dropFile(path) {
+    this.dropContent(path);
+    this.sql.exec("DELETE FROM meta WHERE path = ?", path);
+  }
+
+  // ------------------------------------------------------------ storage use (managers)
+
+  // What the crew's files take (every stored version), uploads in progress, and the worlds that
+  // take the most. From `meta` (one row per file) and the staged uploads' pieces only.
+  usage(me) {
+    if (!me.manager) throw new HttpError(403, "not_manager");
+    const files = this.sql.exec("SELECT COALESCE(SUM(size), 0) AS n FROM meta").one().n;
+    const staged = this.sql
+      .exec("SELECT COALESCE(SUM(length(p.data)), 0) AS n FROM staged s JOIN pieces p ON p.content = s.id")
+      .one().n;
+    const worlds = this.sql
+      .exec(
+        `SELECT substr(path, 8, instr(substr(path, 8), '/') - 1) AS world, SUM(size) AS bytes
+         FROM meta WHERE path LIKE 'worlds/%/%' GROUP BY world ORDER BY bytes DESC, world LIMIT ?`,
+        BIGGEST,
+      )
+      .toArray()
+      .map((r) => ({ world: r.world, bytes: r.bytes }));
+    return json(200, { used_bytes: files + staged, staged_bytes: staged, database_bytes: this.sql.databaseSize, worlds });
   }
 
   // ------------------------------------------------------------ members and managers
@@ -557,10 +595,7 @@ export class Crew extends DurableObject {
     if (rows[0].manager && this.managerCount() <= 1) throw new HttpError(409, "last_manager");
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("DELETE FROM devices WHERE device = ?", device);
-      for (const path of [`members/${device}.json`, `batons/${device}.json`]) {
-        this.sql.exec("DELETE FROM files WHERE path = ?", path);
-        this.sql.exec("DELETE FROM meta WHERE path = ?", path);
-      }
+      for (const path of [`members/${device}.json`, `batons/${device}.json`]) this.dropFile(path);
     });
     // A removed member must not come straight back with the link they had: the manager who
     // removed them gets a new one (as with POST /v1/invite). Leaving keeps the link.
@@ -621,9 +656,34 @@ function json(status, value) {
   return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
 }
 
+// A request's body, at most `limit` bytes: counted while it is read, so a body without (or with
+// a wrong) Content-Length never takes more memory than that.
+async function readBody(request, limit) {
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.length;
+    if (n > limit) {
+      await reader.cancel().catch(() => {});
+      throw new HttpError(413, "too_large");
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
+}
+
 async function readJson(request) {
-  const text = await request.text();
-  if (text.length > MAX_JSON) throw new HttpError(413, "too_large");
+  const text = new TextDecoder().decode(await readBody(request, MAX_JSON));
   try {
     const v = JSON.parse(text);
     if (v && typeof v === "object") return v;
@@ -695,8 +755,11 @@ function normCode(s) {
 }
 
 async function sha256hex(s) {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+}
+
+function hex(buffer) {
+  return [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function ctEqual(a, b) {
