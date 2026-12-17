@@ -1,11 +1,11 @@
 {
-  "version": "0.1.8",
-  "notes": "Send feedback from the main screen.",
-  "pub_date": "2026-12-15T19:27:40Z",
+  "version": "0.1.9",
+  "notes": "Worlds over 20 MB are shared; a world shows when its save couldn't be sent; crew storage for managers.",
+  "pub_date": "2026-12-17T21:58:06Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNWNRbmJ3dmJQcGlzZ21nZHQvZ0MxV2V1TWk4Tmp0U2IxdG5NSWJWc3JCazFhOEhtV0t5N3dQajNiYWhDazgwT1MxRmJtQW9sVjJybVlpbHlqbnc0dVF0RDk4STJwQnc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzYyODU4CWZpbGU6RGlydCBUb3duIFN5bmNfMC4xLjhfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS44Ckp1ZlNBN3JobGphaGNkaXZOeXdESVpWNlpVbTVZZGhabFFkbVVlaWVldnJYb29aSHFVdzR6OTdaYXQxVEI4bVZsbW5oazlueVpWdWNDQXpneXJsckJRPT0K",
-      "url": "https://github.com/glia-org/dirttownsync/releases/download/v0.1.8/DirtTownSync_0.1.8_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNWNRbmJ3dmJQcGo2V2UwVU9ld0JTSmZTRUZpa21SYk90YS9qWGwrWjlWUkpSTTI5V3RHbUEzK00wOFpEblY3TElteTlDR2Y2SCtpWTlPQlZmSVJ0STAyWVBrcm5ZYlFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTQ0Njg0CWZpbGU6RGlydCBUb3duIFN5bmNfMC4xLjlfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS45CjFobkpybVhydjJoWk9GT2c1N0cwWWw3SGdmV3k3VEpYaThxNFB6TWNxUll2U04ybllBMTRuaUpjL0xWZTJ6K0lTYTJEWmFta3ZFSUluMHhJeGlaaUJBPT0K",
+      "url": "https://github.com/glia-org/dirttownsync/releases/download/v0.1.9/DirtTownSync_0.1.9_x64-setup.exe"
     }
   }
 }
